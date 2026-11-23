@@ -1851,7 +1851,7 @@ function bulkTemplateColumnGuide() {
         ['HSN Code', 'Optional', 'Asset / Inventory (and new Product)', 'Writes to the holding HSN field. If you create a Product from the row, the same code is also stored on that Product. Blank leaves holding HSN empty.'],
         ['Status', 'Optional', 'Asset / Inventory', 'Asset: In Store, Under Inspection, Project, Owned, Sold, Demo, In-Use, Rental, Stand By, In-Repair, Scraped. Inventory: In Store, In Use, In Project (and the overlapping names). Blank defaults to In Store.'],
         ['Item Name', 'Optional', 'Asset / Inventory', 'Holding name. Blank uses Product Name, then Make / Model, then the last Path name.'],
-        ['Serial Number', 'Optional', 'Asset / Inventory', 'Stored on the holding (srno). Blank leaves serial empty. One serial per row — if quantity is greater than 1, this is still a single serial on that holding. Duplicate serials already in the system are rejected.'],
+        ['Serial Number', 'Optional', 'Asset / Inventory', 'Stored on the holding (srno). Blank leaves serial empty. Commas inside this cell separate serials. Each serial may be at most 128 characters; the commas and the spaces beside them are not counted. In a CSV file, quote the cell when it contains commas (Excel keeps the commas in the cell). The row is still one holding, even when quantity is greater than 1. The stored serial text is rejected if that same text is already on another holding.'],
         ['Holding Description', 'Optional', 'Asset / Inventory', 'This is what Edit Asset shows. Blank is allowed.'],
         ['Purchase Date', 'Optional', 'Asset / Inventory', 'Only DD-MM-YYYY (15-04-2024). That is mapped onto the calendar. Blank is allowed.'],
         ['Price', 'Optional', 'Asset Value / Inventory value', 'Number only (80000). Writes to the holding. Blank stores 0. Does not pull Product price automatically.'],
@@ -1882,7 +1882,7 @@ function bulkTemplateInstructions() {
         ['4. Item Name and Holding Description are optional. Blank Item Name uses Product Name, Make / Model, or the last Path name.'],
         ['5. Put Purchase Date as DD-MM-YYYY only (15-04-2024). Leave it blank if unknown.'],
         ['6. Put the holding unit value in Price. That becomes Asset Value in the dashboard. Leave Price blank only when the value should be 0.'],
-        ['7. Put HSN Code, Status, and Serial Number on the holding. Blank Status is In Store. Blank Serial Number is allowed. These are not Product catalog fields (except HSN on a newly created Product).'],
+        ['7. Put HSN Code, Status, and Serial Number on the holding. Blank Status is In Store. Blank Serial Number is allowed. Several serials in one cell are separated by commas, and each one may be at most 128 characters. These are not Product catalog fields (except HSN on a newly created Product).'],
         ['8. Put Quantity and Path. Path names must already exist in the tree, in order, separated by /.'],
         ['9. Empty rows are skipped. Do not copy the Examples sheet onto Intake unless you mean to register those rows.'],
         [''],
@@ -2364,7 +2364,7 @@ function renderBulkTable() {
             <td class="rn-sheet-idx">${escapeHtml(String(row.rowNumber))}</td>
             <td class="pi-col-product">${bulkProductCell(row, idx)}</td>
             <td><input type="text" class="form-input" data-bulk-act="itemName" data-idx="${idx}" value="${escapeHtml(row.itemName || '')}" placeholder="Holding name"></td>
-            <td><input type="text" class="form-input" data-bulk-act="serialNo" data-idx="${idx}" value="${escapeHtml(row.serialNo || '')}" placeholder="Serial"></td>
+            <td><input type="text" class="form-input" data-bulk-act="serialNo" data-idx="${idx}" value="${escapeHtml(row.serialNo || '')}" placeholder="Serials, comma-separated"></td>
             <td><input type="text" class="form-input" data-bulk-act="purchaseDate" data-idx="${idx}" value="${escapeHtml(row.purchaseDate || '')}" placeholder="DD-MM-YYYY"></td>
             <td class="rn-sheet-num"><input type="text" class="form-input" data-bulk-act="price" data-idx="${idx}" value="${escapeHtml(row.price || '')}" placeholder="0"></td>
             <td><input type="text" class="form-input" data-bulk-act="hsn" data-idx="${idx}" value="${escapeHtml(row.hsnCode || '')}" placeholder="HSN"></td>

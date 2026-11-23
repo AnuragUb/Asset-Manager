@@ -603,8 +603,16 @@ function parseIntakeHsn(value) {
 function parseIntakeSerial(value) {
   const text = String(value == null ? '' : value).trim();
   if (!text) return null;
-  if (text.length > 128) {
-    throw httpError('Serial Number is too long (max 128 characters).', 400, 'INTAKE_SERIAL_INVALID');
+  // Commas separate serials inside one cell. Each value is measured on its own.
+  // The comma and the spaces around it are not part of either value.
+  const parts = text.split(',').map((part) => part.trim()).filter((part) => part.length > 0);
+  if (!parts.length) return null;
+  if (parts.some((part) => part.length > 128)) {
+    throw httpError(
+      'Serial Number is too long (max 128 characters per comma-separated value).',
+      400,
+      'INTAKE_SERIAL_INVALID'
+    );
   }
   return text;
 }
