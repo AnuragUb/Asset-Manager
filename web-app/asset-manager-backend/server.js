@@ -216,20 +216,23 @@ const SENSITIVE_QUERY_PARAM_NAMES = new Set([
 
 /**
  * Whether Set-Cookie should use the Secure flag.
- * Production / explicit COOKIE_SECURE=true → true.
- * Local HTTP (e.g. 59:9090) → false unless override or HTTPS proxy headers.
+ * Explicit COOKIE_SECURE wins.
+ * HTTPS, including X-Forwarded-Proto from the public proxy, stays Secure.
+ * Plain HTTP does not: the browser drops a Secure cookie, the next request
+ * has no session, and the login page opens again.
+ * With no request object, production still defaults to Secure so trust proxy stays on.
  */
 function shouldUseSecureCookies(req) {
   const override = String(process.env.COOKIE_SECURE || '').trim().toLowerCase();
   if (override === 'true' || override === '1' || override === 'yes') return true;
   if (override === 'false' || override === '0' || override === 'no') return false;
-  if (String(process.env.NODE_ENV || '').toLowerCase() === 'production') return true;
   if (req) {
     const xf = String(req.get('x-forwarded-proto') || '').split(',')[0].trim().toLowerCase();
     if (xf === 'https') return true;
     if (req.secure) return true;
+    return false;
   }
-  return false;
+  return String(process.env.NODE_ENV || '').toLowerCase() === 'production';
 }
 
 function getAuthCookieOptions(req, maxAgeMs) {
