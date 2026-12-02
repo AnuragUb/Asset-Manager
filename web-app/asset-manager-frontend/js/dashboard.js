@@ -7169,13 +7169,10 @@ export function renderDashboard(assets, filteredAssets) {
     const dashboardTitle = document.getElementById('dashboard-title');
     if (dashboardTitle) {
         const isLeafKindNode = parentNode && parentNode.type === 'kind' && (!parentNode.children || parentNode.children.length === 0);
-        const haveAssets = (isLeafKindNode && recursiveAssets.length > 0)
-            || (parentNode && directAssets && directAssets.length > 0)
+        // Cards/Table starts at the module home and the first folder, not only at category or make.
+        const showAssetViewToggle = recursiveAssets.length > 0
             || (window.currentSearchQuery && assetsToRender.length > 0);
-        // Match Inventory: show Cards/Table only when the view is an asset listing (leaf list,
-        // direct assets, or search results) — not on root / category / manufacturer / model folders.
-        const showAssetViewToggle = Boolean(haveAssets);
-        const autoMode = (isLeafKindNode || window.currentSearchQuery || (directAssets && directAssets.length > 0)) ? 'table' : 'cards';
+        const autoMode = (isLeafKindNode || window.currentSearchQuery) ? 'table' : 'cards';
         if (typeof window.dashboardViewMode === 'undefined' || !window.dashboardViewMode) {
             window.dashboardViewMode = autoMode;
         } else if (window.dashboardViewMode === 'table' && !showAssetViewToggle) {
@@ -7550,6 +7547,50 @@ export function renderDashboard(assets, filteredAssets) {
         findAsset: (id) => (window.allAssets || []).find(a => String(a.ID || a.Id || '') === String(id))
     };
 
+    const HOLDING_PAGE_SIZE = 10;
+    if (!window.dashboardHoldingPage) window.dashboardHoldingPage = {};
+    function paintHoldingList(rows, mode, scope) {
+        const safeRows = Array.isArray(rows) ? rows : [];
+        const key = `${parentNode ? parentNode.ID : 'root'}|${scope}|${mode}|${window.currentSearchQuery || ''}`;
+        const total = safeRows.length;
+        const totalPages = Math.max(1, Math.ceil(total / HOLDING_PAGE_SIZE) || 1);
+        const page = Math.min(Math.max(1, Number(window.dashboardHoldingPage[key] || 1)), totalPages);
+        window.dashboardHoldingPage[key] = page;
+        const pageItems = safeRows.slice((page - 1) * HOLDING_PAGE_SIZE, page * HOLDING_PAGE_SIZE);
+
+        if (mode === 'table') {
+            const wrapper = document.createElement('div');
+            wrapper.style.cssText = 'grid-column: 1 / -1;';
+            wrapper.innerHTML = renderAssetsTable(pageItems);
+            assetGrid.appendChild(wrapper);
+            wireDashboardTableRowHandlers(wrapper, pageItems);
+        } else if (pageItems.length) {
+            renderDashboardCardsGrid(assetGrid, pageItems);
+        } else {
+            renderDashboardCardsGrid(assetGrid, []);
+        }
+
+        if (totalPages <= 1) return;
+        const pager = document.createElement('div');
+        pager.style.cssText = 'grid-column: 1 / -1; display: flex; justify-content: center; align-items: center; gap: 10px; margin: 14px 0 6px;';
+        pager.innerHTML = `
+            <button type="button" class="action-button grey dash-holding-page" data-page="${page - 1}" ${page <= 1 ? 'disabled' : ''}>Prev</button>
+            <span style="font-size: 12px; color: #667085; font-weight: 600;">Page ${page} of ${totalPages} · ${total} assets</span>
+            <button type="button" class="action-button blue dash-holding-page" data-page="${page + 1}" ${page >= totalPages ? 'disabled' : ''}>Next</button>
+        `;
+        pager.querySelectorAll('.dash-holding-page').forEach((btn) => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (btn.disabled) return;
+                const next = Number(btn.getAttribute('data-page'));
+                if (!next || next < 1) return;
+                window.dashboardHoldingPage[key] = next;
+                renderDashboard(window.allAssets, filteredAssets);
+            });
+        });
+        assetGrid.appendChild(pager);
+    }
+
     // --- KANBAN VIEW LOGIC (Moved after hierarchy filtering) ---
     if (isAssetKanbanActive) {
         if (assetGrid) assetGrid.style.display = 'none';
@@ -7595,23 +7636,18 @@ export function renderDashboard(assets, filteredAssets) {
         if (toggleBtn) toggleBtn.style.display = 'none';
     }
 
-    // If it's a leaf kind (no children), show assets ON PAGE directly (cards or table, just like inventory) instead of opening the list modal.
-        if (parentNode && parentNode.type === 'kind' && (!parentNode.children || parentNode.children.length === 0)) {
+    // Leaf kinds list their own holdings. Table on a folder, category, or the module home
+    // lists every holding under that node. Either way the screen paints 10 at a time.
+        const isLeafKind = parentNode && parentNode.type === 'kind' && (!parentNode.children || parentNode.children.length === 0);
+        const dashViewMode = window.dashboardViewMode || (isLeafKind ? 'table' : 'cards');
+        const listingRows = window.currentSearchQuery
+            ? (parentNode
+                ? recursiveAssets.filter((a) => matchesQuery(a, window.currentSearchQuery))
+                : assetsToRender)
+            : recursiveAssets;
+        if (dashViewMode === 'table' || isLeafKind) {
             assetGrid.innerHTML = '';
-            let leafAssets = recursiveAssets;
-            if (window.currentSearchQuery) {
-                leafAssets = recursiveAssets.filter((a) => matchesQuery(a, window.currentSearchQuery));
-            }
-            const viewMode = window.dashboardViewMode || 'table';
-            if (viewMode === 'table') {
-                const wrapper = document.createElement('div');
-                wrapper.style = 'grid-column: 1 / -1;';
-                wrapper.innerHTML = renderAssetsTable(leafAssets);
-                assetGrid.appendChild(wrapper);
-                wireDashboardTableRowHandlers(wrapper, leafAssets);
-            } else {
-                renderDashboardCardsGrid(assetGrid, leafAssets);
-            }
+            paintHoldingList(listingRows, dashViewMode === 'table' ? 'table' : 'cards', isLeafKind ? 'leaf' : 'scope');
             return;
         }
 
@@ -7625,134 +7661,14 @@ export function renderDashboard(assets, filteredAssets) {
             return;
         }
 
-        // If we have a search query, show individual matching assets that don't fit into categories
     const query = window.currentSearchQuery;
-    if (query && assetsToRender.length > 0) {
+    if (query && listingRows.length > 0) {
         const searchResultsHeader = document.createElement('div');
-        searchResultsHeader.style = 'grid-column: 1 / -1; margin: 20px 0 10px 0; padding: 10px; background: #e9f5ff; border-radius: 4px; font-weight: bold; color: #007bff; display: flex; align-items: center; gap: 10px;';
-        searchResultsHeader.innerHTML = `<span>🔍 Search Results for "${query}"</span> <span style="font-weight: normal; font-size: 12px; color: #666;">(${assetsToRender.length} matches)</span>`;
+        searchResultsHeader.style.cssText = 'grid-column: 1 / -1; margin: 20px 0 10px 0; padding: 10px; background: #e9f5ff; border-radius: 4px; font-weight: bold; color: #007bff; display: flex; align-items: center; gap: 10px;';
+        searchResultsHeader.innerHTML = `<span>🔍 Search Results for "${_dashEscapeHtml(query)}"</span> <span style="font-weight: normal; font-size: 12px; color: #666;">(${listingRows.length} matches, 10 per page)</span>`;
         assetGrid.appendChild(searchResultsHeader);
-
-        const viewMode = window.dashboardViewMode || 'table';
-        if (viewMode === 'table') {
-            const wrapper = document.createElement('div');
-            wrapper.style = 'grid-column: 1 / -1;';
-            wrapper.innerHTML = renderAssetsTable(assetsToRender);
-            assetGrid.appendChild(wrapper);
-            wireDashboardTableRowHandlers(wrapper, assetsToRender);
-        } else {
-            // Show matches with "Load More" pagination (15 at a time)
-            let renderedCount = 0;
-            const BATCH_SIZE = 15;
-
-        const renderBatch = () => {
-            const batch = assetsToRender.slice(renderedCount, renderedCount + BATCH_SIZE);
-            
-            batch.forEach(asset => {
-                const item = document.createElement('div');
-                item.className = 'asset-card search-result-card';
-                const isRetired = asset.IsRetired == 1 || asset.is_retired == 1 || asset.Status === 'Sold' || asset.Status === 'Scraped';
-                item.style = `grid-column: 1 / -1; cursor: pointer; gap: 15px; position: relative; padding: 12px 15px; ${isRetired ? 'opacity: 0.6; filter: grayscale(0.5);' : ''}`;
-                
-                // Clicking the card opens the View Details modal now (not Edit)
-                item.onclick = (e) => {
-                    e.stopPropagation();
-                    if (e.target.tagName === 'A' || e.target.closest('a') || e.target.tagName === 'BUTTON' || e.target.closest('button')) return;
-                    if (typeof window.viewAssetDetails === 'function') {
-                        window.viewAssetDetails(asset);
-                    } else {
-                        console.error('viewAssetDetails function not found');
-                    }
-                };
-
-                const isNoQr = asset.NoQR === 1 || asset.NoQR === true;
-                const statusColor = getStatusColor(asset.Status);
-                
-                const displayImg = asset.Icon;
-                const isUrl = displayImg && (displayImg.startsWith('/') || displayImg.startsWith('http'));
-                const isEmoji = displayImg && !isUrl && /[^\x00-\x7F]/.test(displayImg);
-                const isMaterialIcon = displayImg && !isUrl && !isEmoji;
-
-                item.innerHTML = `
-                    <div style="position: absolute; top: 0; left: 0; bottom: 0; width: 4px; background: ${statusColor}; border-top-left-radius: 4px; border-bottom-left-radius: 4px;"></div>
-                    <div style="font-size: 24px; width: 40px; text-align: center; margin-left: 5px; flex-shrink: 0;">
-                        ${isUrl 
-                            ? `<img src="${displayImg}" style="width: 32px; height: 32px; object-fit: contain;" onerror="this.src='/static/icons/package.svg';">`
-                            : isMaterialIcon
-                                ? `<i class="material-icons" style="font-size: 24px; color: #007bff;">${displayImg}</i>`
-                                : `<span style="font-size: 24px;">${displayImg || '📦'}</span>`}
-                    </div>
-                    <div class="search-result-info" style="flex: 1;">
-                        <div class="search-result-title" style="font-weight: 700; color: #1e293b; font-size: 15px; margin-bottom: 2px;">${asset.ItemName}</div>
-                        <div class="search-result-subtitle" style="color: #64748b; font-size: 12px;">
-                            ID: <span style="font-family: monospace; background: #f1f5f9; padding: 1px 4px; border-radius: 3px; color: #334155;">${asset.ID}</span> • ${asset.Type} • ${asset.CurrentLocation || 'No Location'}
-                            ${isNoQr ? '<span style="color: #f5222d; font-weight: bold; margin-left: 5px;">(No QR)</span>' : ''}
-                            <div style="display: flex; gap: 10px; margin-top: 10px; align-items: center;">
-                                <button onclick="window.viewAssetDetails(JSON.parse(this.dataset.asset)); return false;" data-asset='${JSON.stringify(asset).replace(/'/g, "&apos;")}' style="background: #eef2ff; color: #6366f1; border: 1px solid #e0e7ff; padding: 5px 12px; border-radius: 6px; font-size: 11px; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 5px;">
-                                    📜 Full History
-                                </button>
-                                <button onclick="window.showQuantityHistoryModal('${asset.ID}'); return false;" style="background: #fff7ed; color: #9a3412; border: 1px solid #ffedd5; padding: 5px 12px; border-radius: 6px; font-size: 11px; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 5px;">
-                                    ⚖️ Qty History
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                    <div style="text-align: right; flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 8px;">
-                        <span class="status-badge" style="font-size: 10px; padding: 3px 8px; background: ${statusColor}15; color: ${statusColor}; border: 1px solid ${statusColor}40; border-radius: 20px;">${asset.Status || 'Owned'}</span>
-                        <button onclick="window.editAsset(JSON.parse(this.dataset.asset)); return false;" data-asset='${JSON.stringify(asset).replace(/'/g, "&apos;")}' style="background: #f8fafc; border: 1px solid #e2e8f0; padding: 4px 8px; border-radius: 4px; font-size: 10px; color: #64748b; cursor: pointer;">✏️ Edit</button>
-                    </div>
-                `;
-                assetGrid.appendChild(item);
-            });
-
-            renderedCount += batch.length;
-
-            // Remove old button
-            const oldBtn = document.getElementById('btnLoadMoreSearchResults');
-            if (oldBtn) oldBtn.remove();
-
-            if (renderedCount < assetsToRender.length) {
-                const loadMoreContainer = document.createElement('div');
-                loadMoreContainer.id = 'btnLoadMoreSearchResults';
-                loadMoreContainer.style = 'grid-column: 1 / -1; text-align: center; padding: 20px;';
-                
-                const btn = document.createElement('button');
-                btn.textContent = `Load More (${assetsToRender.length - renderedCount} remaining)`;
-                btn.className = 'action-button';
-                // Add inline styles for visibility
-                btn.style.padding = '10px 20px';
-                btn.style.background = '#007bff';
-                btn.style.color = 'white';
-                btn.style.border = 'none';
-                btn.style.borderRadius = '4px';
-                btn.style.cursor = 'pointer';
-                btn.style.fontWeight = '600';
-                btn.onmouseover = () => btn.style.background = '#0056b3';
-                btn.onmouseout = () => btn.style.background = '#007bff';
-                
-                btn.onclick = renderBatch;
-                
-                loadMoreContainer.appendChild(btn);
-                assetGrid.appendChild(loadMoreContainer);
-            } else {
-                // Separator and Category Header (Only add once at the end)
-                if (!document.getElementById('searchResultsSeparator')) {
-                    const separator = document.createElement('hr');
-                    separator.id = 'searchResultsSeparator';
-                    separator.style = 'grid-column: 1 / -1; border: none; border-top: 1px solid #eee; margin: 20px 0;';
-                    assetGrid.appendChild(separator);
-
-                    const categoryHeader = document.createElement('div');
-                    categoryHeader.style = 'grid-column: 1 / -1; margin-bottom: 10px; font-weight: bold; color: #666;';
-                    categoryHeader.textContent = 'Browse by Category';
-                    assetGrid.appendChild(categoryHeader);
-                }
-            }
-        };
-
-        renderBatch(); // Initial render
-        } // close else { cards }
-    } // close if (query) {
+        paintHoldingList(listingRows, 'cards', 'search');
+    }
 
     displayNodes.forEach(node => {
         const isKind = node.type === 'kind';
@@ -7945,16 +7861,7 @@ This action CANNOT be undone once the 30-day window closes.`;
             assetGrid.appendChild(header);
         }
 
-        const viewMode = window.dashboardViewMode || 'table';
-        if (viewMode === 'table') {
-            const wrapper = document.createElement('div');
-            wrapper.style = 'grid-column: 1 / -1;';
-            wrapper.innerHTML = renderAssetsTable(holdingsToShow);
-            assetGrid.appendChild(wrapper);
-            wireDashboardTableRowHandlers(wrapper, holdingsToShow);
-        } else {
-            renderDashboardCardsGrid(assetGrid, holdingsToShow);
-        }
+        paintHoldingList(holdingsToShow, 'cards', 'direct');
     }
 
     // Ensure Kanban is handled separately and correctly

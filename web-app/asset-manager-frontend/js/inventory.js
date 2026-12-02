@@ -24,7 +24,8 @@ const state = {
     movementHistory: [],
     consumedFilters: { q: '', location: '' },
     catalog: [],
-    pageSize: 25,
+    pageSize: 25, // hierarchy cards
+    holdingPageSize: 10, // assets / inventory rows painted per page
     pageByKey: {},
     viewMode: null // 'cards' | 'table' | null (auto: TABLE for leaf kinds, CARDS for folders/root)
 };
@@ -342,13 +343,14 @@ function resetPagination(prefix = '') {
     });
 }
 
-function paginateRows(items, key) {
-    const totalPages = Math.max(1, Math.ceil(items.length / state.pageSize));
+function paginateRows(items, key, size) {
+    const pageSize = Math.max(1, Number(size || state.pageSize));
+    const totalPages = Math.max(1, Math.ceil(items.length / pageSize));
     const currentPage = Math.min(getPageForKey(key), totalPages);
     setPageForKey(key, currentPage);
-    const start = (currentPage - 1) * state.pageSize;
+    const start = (currentPage - 1) * pageSize;
     return {
-        pageItems: items.slice(start, start + state.pageSize),
+        pageItems: items.slice(start, start + pageSize),
         currentPage,
         totalPages,
         totalItems: items.length,
@@ -1243,30 +1245,34 @@ function renderInventoryItems() {
 
     const displayNodes = searchQ ? [] : (selectedNode ? (selectedNode.children || []) : (manager.tree || []));
     const isLeafKind = !searchQ && selectedNode && selectedNode.type === 'kind' && (!selectedNode.children || selectedNode.children.length === 0);
+    // Root, the first folder, categories, and makes can all switch. Table lists holdings in that scope.
+    const allowHoldingsTable = items.length > 0;
 
-    // ---- View Mode Resolution: TABLE for leaf Kinds (category lists), CARDS for folder hierarchy ----
-    // Auto-suggested mode if user not explicitly set
+    // ---- View Mode Resolution: TABLE for leaf lists and search, CARDS until the user picks Table ----
     const autoMode = (searchQ || isLeafKind) ? 'table' : 'cards';
     let viewMode = state.viewMode || autoMode;
-    if (!searchQ && !isLeafKind && viewMode === 'table' && displayNodes.length > 0) {
-        // When we also have child nodes (folder cards) to show, stick to cards
+    if (!allowHoldingsTable && !isLeafKind && viewMode === 'table' && displayNodes.length > 0) {
         viewMode = 'cards';
     }
-    const showItems = searchQ || isLeafKind || (!selectedNode && items.length > 0);
+    const showHoldingsTable = allowHoldingsTable && viewMode === 'table' && !isLeafKind;
+    const showItems = searchQ || isLeafKind || showHoldingsTable || (!selectedNode && items.length > 0 && viewMode !== 'table');
 
     const nodePageMeta = paginateRows(displayNodes, `nodes:${selectedNode ? selectedNode.ID : 'root'}`);
     const nodeCardsHtml = nodePageMeta.pageItems.length ? renderInventoryNodeCards(nodePageMeta.pageItems, manager) : '';
     const uncategorized = !searchQ && !selectedNode
         ? items.filter(item => !String(item.FolderId || item.folderid || '').trim() && !String(item.KindId || item.kindid || '').trim())
         : [];
-    const itemSource = (searchQ || isLeafKind) ? items : uncategorized;
-    const itemPageMeta = showItems ? paginateRows(itemSource, searchQ ? `search:${searchQ}` : (isLeafKind ? `items:${selectedNode?.ID || 'root'}` : 'uncategorized:root')) : null;
+    const itemSource = (searchQ || isLeafKind || showHoldingsTable) ? items : uncategorized;
+    const itemPageKey = searchQ ? `search:${searchQ}` : ((isLeafKind || showHoldingsTable) ? `items:${selectedNode?.ID || 'root'}` : 'uncategorized:root');
+    const itemPageMeta = showItems ? paginateRows(itemSource, itemPageKey, state.holdingPageSize) : null;
     const pageItems = itemPageMeta?.pageItems || [];
     const itemCardsHtml = itemPageMeta && viewMode === 'cards' ? renderInventoryItemCards(pageItems) : '';
     const itemTableHtml = itemPageMeta && viewMode === 'table' ? renderInventoryItemsTable(pageItems) : '';
-    const uncategorizedPageMeta = !searchQ && !selectedNode && uncategorized.length > 0 ? paginateRows(uncategorized, 'uncategorized:root') : null;
+    const uncategorizedPageMeta = !searchQ && !selectedNode && !showHoldingsTable && uncategorized.length > 0 ? paginateRows(uncategorized, 'uncategorized:root', state.holdingPageSize) : null;
     const uncategorizedHtml = uncategorizedPageMeta && viewMode === 'cards' ? renderInventoryItemCards(uncategorizedPageMeta.pageItems) : (uncategorizedPageMeta && viewMode === 'table' ? renderInventoryItemsTable(uncategorizedPageMeta.pageItems) : '');
     const haveAnyItemsToShow = Boolean(itemCardsHtml || itemTableHtml || uncategorizedHtml);
+    // Child cards do not paint holdings, so the switch has to stay up on folders and the inventory home.
+    const showViewToggle = haveAnyItemsToShow || allowHoldingsTable;
 
     // ---- Top bar: Overview toggle + CARDS / TABLE view toggle when items shown ----
     const widget = getEl('inventoryOverviewWidget');
@@ -1281,7 +1287,7 @@ function renderInventoryItems() {
     const inactiveTabFg = '#475569';
     const cardsActive = viewMode === 'cards';
     const tableActive = viewMode === 'table';
-    const viewToggleHtml = haveAnyItemsToShow ? `
+    const viewToggleHtml = showViewToggle ? `
         <div style="display: inline-flex; align-items: center; border: 1px solid #cbd5e1; border-radius: 6px; overflow: hidden; box-shadow: 0 1px 2px rgba(0,0,0,0.05);">
             <button type="button" id="btnInvViewCards" style="
                 display: inline-flex; align-items: center; gap: 4px;
@@ -1350,12 +1356,13 @@ function renderInventoryItems() {
         return;
     }
 
-    const itemsSectionTitle = !selectedNode && uncategorizedPageMeta ? 'Uncategorized Inventory Items' : (isLeafKind ? `${escapeHtml(title.textContent || 'Inventory Items')}` : '');
+    const itemsSectionTitle = !selectedNode && uncategorizedPageMeta && !showHoldingsTable ? 'Uncategorized Inventory Items' : ((isLeafKind || showHoldingsTable) ? `${escapeHtml(title.textContent || 'Inventory Items')}` : '');
     const itemsInnerHtml = (viewMode === 'table' ? itemTableHtml : itemCardsHtml) || uncategorizedHtml;
     const paginationKeyForItems = (uncategorizedPageMeta ? uncategorizedPageMeta : itemPageMeta);
+    const visibleNodeCardsHtml = showHoldingsTable ? '' : nodeCardsHtml;
 
     content.innerHTML = `
-        ${nodeCardsHtml ? `<div><div class="asset-grid" style="height: auto; width: 100%;">${nodeCardsHtml}</div>${renderPaginationControls(nodePageMeta, 'nodes')}</div>` : ''}
+        ${visibleNodeCardsHtml ? `<div><div class="asset-grid" style="height: auto; width: 100%;">${visibleNodeCardsHtml}</div>${renderPaginationControls(nodePageMeta, 'nodes')}</div>` : ''}
         ${haveAnyItemsToShow ? `
             <div style="margin-top: 18px;">
                 ${itemsSectionTitle ? `<div style="margin: 0 0 10px 0; font-weight: 700; color: #475569; font-size: 13px;">${itemsSectionTitle}</div>` : ''}
@@ -2272,6 +2279,7 @@ function renderConsumedInventoryView() {
         <span style="background:#f0fdf4; color:#166534; padding:4px 10px; border-radius:999px; font-weight:700; font-size:12px;">Available Quantity: ${availableQty}</span>
     `;
 
+    const consumedPage = paginateRows(items, 'consumed', state.holdingPageSize);
     const historyRows = movements.slice(0, 25).map((m) => {
         const prevA = m.previous_quantity?.available ?? '—';
         const nextA = m.new_quantity?.available ?? '—';
@@ -2297,7 +2305,7 @@ function renderConsumedInventoryView() {
             <button type="button" class="action-button blue" id="btnConsumedApplyFilters">Filter</button>
             <button type="button" class="action-button grey" id="btnConsumedClearFilters">Clear</button>
         </div>
-        ${items.length ? renderInventoryItemsTable(items) : `
+        ${items.length ? `${renderInventoryItemsTable(consumedPage.pageItems)}${renderPaginationControls(consumedPage, 'items')}` : `
             <div class="card-panel" style="padding:30px; text-align:center; color:#667085;">
                 No consumed inventory items found.
             </div>
@@ -2355,6 +2363,16 @@ function renderConsumedInventoryView() {
     if (typeof window.bindSerialsBrowseButtons === 'function') {
         window.bindSerialsBrowseButtons(content);
     }
+    content.querySelectorAll('.inventory-page-btn').forEach((button) => {
+        button.addEventListener('click', (event) => {
+            event.preventDefault();
+            const key = button.getAttribute('data-pagination-key');
+            const page = Number(button.getAttribute('data-page') || 1);
+            if (!key || Number.isNaN(page) || page < 1) return;
+            setPageForKey(key, page);
+            renderConsumedInventoryView();
+        });
+    });
     getEl('btnConsumedReport')?.addEventListener('click', downloadConsumedReport);
     getEl('btnConsumedApplyFilters')?.addEventListener('click', async () => {
         state.consumedFilters.q = getEl('consumedSearch')?.value || '';

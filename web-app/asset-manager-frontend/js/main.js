@@ -1,6 +1,6 @@
 console.log('MAIN.JS: Entry point (v7.61)');
 import { showView, hasPermission, canOpenAppView } from './utils.js?v=7.43';
-import { renderDashboard, setupDashboard, setupDashboardFormHandlers, renderSidebarTree, editAsset } from './dashboard.js?v=7.174';
+import { renderDashboard, setupDashboard, setupDashboardFormHandlers, renderSidebarTree, editAsset } from './dashboard.js?v=7.176';
 import './dcDocumentView.js?v=2.3';
 // import { initScannerView } from './networkScanner.js?v=5.50';
 import { renderItAssets } from './itAssets.js?v=6.60';
@@ -10,7 +10,7 @@ import { initEmployeeView, loadEmployees } from './employees.js?v=6.60';
 // import { setupOcr } from './ocr.js?v=5.50';
 import { initWarrantyView } from './warranty.js?v=6.60';
 import { initProjectsView } from './projects.js?v=7.27';
-import { initInventoryView } from './inventory.js?v=7.124';
+import { initInventoryView } from './inventory.js?v=7.126';
 import { initKitSetsView } from './kitSets.js?v=7.56';
 import { initReceiptsView } from './receipts.js?v=7.134';
 import { initPurchaseOrdersView } from './purchase-orders.js?v=7.132';
