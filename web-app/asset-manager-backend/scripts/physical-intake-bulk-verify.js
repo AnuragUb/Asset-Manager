@@ -116,6 +116,26 @@ async function main() {
   });
   check('row Product/qty win over stray header fields', headerProduct.rows[0].product.id === productA && headerProduct.rows[0].quantity === 2);
 
+  const serialOk = await physicalIntakeService.createPhysicalIntakesBulk({
+    header: invHeader,
+    rows: [{ ...invRow(2, productA, 1), serialNo: `${'A'.repeat(128)}, ${'B'.repeat(128)}` }],
+    actor: ACTOR,
+    host: HOST,
+    dryRun: true
+  });
+  check('comma-separated serials are measured separately', serialOk.rows[0].status === 'VALID');
+  const serialBad = await physicalIntakeService.createPhysicalIntakesBulk({
+    header: invHeader,
+    rows: [{ ...invRow(2, productA, 1), serialNo: `${'A'.repeat(129)}, SHORT` }],
+    actor: ACTOR,
+    host: HOST,
+    dryRun: true
+  });
+  check(
+    'one comma-separated serial over 128 is ERROR',
+    serialBad.rows[0].status === 'ERROR' && serialBad.rows[0].reasonCode === 'INTAKE_SERIAL_INVALID'
+  );
+
   // Successful commit (inventory)
   const batchKey = `bk-${stamp}`;
   const ok = await physicalIntakeService.createPhysicalIntakesBulk({
