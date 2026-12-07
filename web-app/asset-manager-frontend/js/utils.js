@@ -146,6 +146,7 @@ export const APP_VIEW_PERMISSIONS = {
     'tally-view': 'dashboard.view',
     'physical-intakes-view': 'physical_intake.view',
     'dc-view': 'dc.view',
+    'project-map-view': 'project_map.view',
     'employee-view': 'user.manage',
     'warranty-view': 'warranty.view',
     'releases-view': 'release.view',
@@ -169,6 +170,7 @@ export const PAGE_ACCESS_PERMISSIONS = [
     { page: 'Purchase Books', key: 'purchase_book.view' },
     { page: 'Receipt Notes', key: 'receipt_note.view' },
     { page: 'Sets', key: 'set.view' },
+    { page: 'Project Map', key: 'project_map.view' },
     { page: 'Create DC', key: 'dc.view' },
     { page: 'Warranty', key: 'warranty.view' },
     { page: 'Settings', key: 'settings.view' },
@@ -437,4 +439,173 @@ export function robustRedraw(table) {
     
     // 3. Longer delay for complex flexbox stabilization
     setTimeout(safeRedraw, 250);
+    setTimeout(() => bindTabulatorTopScrollbar(table), 60);
+    setTimeout(() => bindTabulatorTopScrollbar(table), 280);
+}
+
+/**
+ * Keep a top horizontal scrollbar in sync with a vertically scrolling table body
+ * so sideways movement does not require scrolling to the bottom of the sheet.
+ */
+export function bindSyncedHScroll(topBar, scrollEl) {
+    if (!topBar || !scrollEl) return;
+    let spacer = topBar.querySelector('.frozen-table-hscroll-spacer');
+    if (!spacer) {
+        spacer = document.createElement('div');
+        spacer.className = 'frozen-table-hscroll-spacer';
+        topBar.appendChild(spacer);
+    }
+    const syncSize = () => {
+        const width = Math.max(scrollEl.scrollWidth, scrollEl.clientWidth);
+        spacer.style.width = `${width}px`;
+        topBar.style.display = '';
+    };
+    if (topBar._scrollEl !== scrollEl) {
+        topBar.dataset.bound = '';
+        topBar._scrollEl = scrollEl;
+    }
+    if (topBar.dataset.bound === '1') {
+        syncSize();
+        return;
+    }
+    topBar.dataset.bound = '1';
+    let lock = false;
+    topBar.addEventListener('scroll', () => {
+        if (lock) return;
+        lock = true;
+        scrollEl.scrollLeft = topBar.scrollLeft;
+        lock = false;
+    });
+    scrollEl.addEventListener('scroll', () => {
+        if (lock) return;
+        lock = true;
+        topBar.scrollLeft = scrollEl.scrollLeft;
+        lock = false;
+    });
+    syncSize();
+    if (typeof ResizeObserver !== 'undefined') {
+        const ro = new ResizeObserver(syncSize);
+        ro.observe(scrollEl);
+        if (scrollEl.firstElementChild) ro.observe(scrollEl.firstElementChild);
+    }
+}
+
+function ensureColgroup(table, widths) {
+    if (!table || !widths.length) return;
+    let group = table.querySelector('colgroup');
+    if (!group) {
+        group = document.createElement('colgroup');
+        table.insertBefore(group, table.firstChild);
+    }
+    group.innerHTML = widths.map((width) => `<col style="width:${width}px">`).join('');
+}
+
+function bindHScrollGroup(elements) {
+    const els = (elements || []).filter(Boolean);
+    if (els.length < 2) return;
+    let lock = false;
+    const onScroll = (source) => {
+        if (lock) return;
+        lock = true;
+        els.forEach((el) => {
+            if (el !== source) el.scrollLeft = source.scrollLeft;
+        });
+        lock = false;
+    };
+    els.forEach((el) => {
+        if (el.dataset.hGroupBound === '1') return;
+        el.dataset.hGroupBound = '1';
+        el.addEventListener('scroll', () => onScroll(el));
+    });
+}
+
+function lockFrozenTableViewport(shell) {
+    const body = shell.querySelector('.frozen-table-body');
+    const headHost = shell.querySelector('.frozen-table-head-host');
+    if (!body) return;
+    const limitEl = shell.closest('.modal-content')
+        || shell.closest('#inventoryContent')
+        || shell.closest('.frozen-table-section')
+        || shell.parentElement;
+    const limitBottom = limitEl
+        ? limitEl.getBoundingClientRect().bottom
+        : (window.innerHeight - 12);
+    const headBottom = headHost
+        ? headHost.getBoundingClientRect().bottom
+        : shell.getBoundingClientRect().top;
+    const pagination = shell.parentElement && shell.parentElement.querySelector('.inventory-pagination');
+    const pagH = pagination ? pagination.getBoundingClientRect().height + 12 : 8;
+    const height = Math.max(160, Math.floor(limitBottom - headBottom - pagH));
+    body.style.height = `${height}px`;
+    body.style.maxHeight = `${height}px`;
+    body.style.minHeight = '160px';
+    body.style.overflowY = 'auto';
+    body.style.overflowX = 'hidden';
+    shell.style.overflow = 'hidden';
+    if (limitEl && limitEl !== shell) {
+        limitEl.style.overflow = 'hidden';
+    }
+}
+
+/**
+ * Header row sits outside the inner scroller. Rows from the first data row
+ * (row 2) scroll inside a fixed-height pane. Horizontal scroll lives on the header.
+ */
+export function bindFrozenTableShell(shell) {
+    if (!shell) return;
+    const body = shell.querySelector('.frozen-table-body');
+    const table = body && body.querySelector('table');
+    if (!body || !table) return;
+
+    let headHost = shell.querySelector('.frozen-table-head-host');
+    if (!headHost) {
+        headHost = document.createElement('div');
+        headHost.className = 'frozen-table-head-host';
+        body.parentNode.insertBefore(headHost, body);
+    }
+
+    const thead = table.querySelector('thead');
+    if (thead && thead.parentElement === table) {
+        const widths = Array.from(thead.querySelectorAll('th')).map((th) =>
+            Math.max(72, Math.ceil(th.getBoundingClientRect().width || 96))
+        );
+        let headTable = headHost.querySelector('table');
+        if (!headTable) {
+            headTable = document.createElement('table');
+            headTable.className = table.className;
+            if (table.id) headTable.id = `${table.id}-head`;
+            headHost.appendChild(headTable);
+        }
+        headTable.appendChild(thead);
+        const total = widths.reduce((sum, width) => sum + width, 0);
+        table.style.tableLayout = 'fixed';
+        table.style.width = `${total}px`;
+        headTable.style.tableLayout = 'fixed';
+        headTable.style.width = `${total}px`;
+        ensureColgroup(table, widths);
+        ensureColgroup(headTable, widths);
+    }
+
+    headHost.style.overflowX = 'auto';
+    headHost.style.overflowY = 'hidden';
+    bindHScrollGroup([headHost, body]);
+    lockFrozenTableViewport(shell);
+    if (!shell._frozenResizeBound) {
+        shell._frozenResizeBound = true;
+        const relock = () => lockFrozenTableViewport(shell);
+        window.addEventListener('resize', relock);
+        if (typeof ResizeObserver !== 'undefined') {
+            const ro = new ResizeObserver(relock);
+            ro.observe(shell.parentElement || shell);
+        }
+    }
+}
+
+export function bindTabulatorTopScrollbar(table) {
+    const root = table && table.element;
+    if (!root) return;
+    const holder = root.querySelector('.tabulator-tableholder');
+    const top = document.getElementById('excel-grid-hscroll')
+        || root.parentElement?.querySelector('.frozen-table-hscroll');
+    bindSyncedHScroll(top, holder);
 }

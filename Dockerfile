@@ -4,6 +4,8 @@ FROM node:20
 # Install minimal system dependencies (though node:20 has many, we ensure python3)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     python3 \
+    python3-pip \
+    python3-venv \
     make \
     g++ \
     libsqlite3-dev \
@@ -34,6 +36,9 @@ WORKDIR /app
 COPY scripts/ ./web-app/asset-manager-backend/scripts/
 COPY web-app/asset-manager-frontend/ ./web-app/asset-manager-frontend/
 COPY web-app/asset-manager-backend/ ./web-app/asset-manager-backend/
+
+# Project Map CAD worker (ezdxf + matplotlib). Optional at runtime if packages fail.
+RUN pip3 install --break-system-packages --no-cache-dir -r web-app/asset-manager-backend/project-map/requirements.txt || pip3 install --no-cache-dir -r web-app/asset-manager-backend/project-map/requirements.txt || true
 
 
 # Build frontend

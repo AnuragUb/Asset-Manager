@@ -318,7 +318,11 @@ export async function renderOperations() {
                 ? lifecycleApi('/api/procurement/pos?limit=200').catch(() => ({ purchaseOrders: [] }))
                 : Promise.resolve({ purchaseOrders: [] }),
             canInventory ? settled(lifecycleApi('/api/inventory/items')) : Promise.resolve({ ok: false, data: { items: [] } }),
-            canAssets ? settled(lifecycleApi('/api/assets?all=true')) : Promise.resolve({ ok: false, data: [] }),
+            canAssets
+                ? (window.__assetsLoadComplete && Array.isArray(window.allAssets)
+                    ? Promise.resolve({ ok: true, data: window.allAssets })
+                    : settled(lifecycleApi('/api/assets?all=true')))
+                : Promise.resolve({ ok: false, data: [] }),
             canHistory
                 ? gatherLifecycleFeed({ limit: 8 }).catch(() => [])
                 : Promise.resolve([]),

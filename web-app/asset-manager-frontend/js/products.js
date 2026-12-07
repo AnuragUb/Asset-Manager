@@ -81,7 +81,7 @@ function catalogStatusHtml(link, zohoId, { allowCreate = false } = {}) {
     return `<div class="prd-map-cell">${mapChip('Reference Only', 'ref')}${createBtn}</div>`;
 }
 
-const LOGO_SRC = '/static/logo.png?v=6.44';
+const LOGO_SRC = '/static/favicon_io/apple-touch-icon.png?v=7.270';
 
 function aeProductNameCellHtml(product) {
     const name = String(product.name || '').trim();

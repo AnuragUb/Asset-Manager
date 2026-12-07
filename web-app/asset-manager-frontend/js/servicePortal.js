@@ -7,6 +7,13 @@ export function initServicePortal() {
 
     const btnNewJobCard = document.getElementById('btnNewJobCard');
     const modal = document.getElementById('newJobCardModal');
+
+    function ensureCineomJobCardLogo() {
+        const img = modal && modal.querySelector('.cineom-logo-img');
+        if (!img) return;
+        const src = img.getAttribute('data-src');
+        if (src && img.getAttribute('src') !== src) img.setAttribute('src', src);
+    }
     const closeBtn = document.getElementById('closeJobCardModal');
     const cancelBtn = document.getElementById('btnCancelJobCard');
     const form = document.getElementById('newJobCardForm');
@@ -372,6 +379,7 @@ export function initServicePortal() {
             const data = await response.json();
             
             if (modal) {
+                ensureCineomJobCardLogo();
                 modal.style.display = 'flex';
                 populateJobCardForm(data);
             }
@@ -489,6 +497,7 @@ export function initServicePortal() {
         newBtn.addEventListener('click', async () => {
             console.log('Opening New Job Card Modal');
             if (modal) {
+                ensureCineomJobCardLogo();
                 modal.style.display = 'flex';
                 // Reset form on open
                 const activeForm = document.getElementById('newJobCardForm');

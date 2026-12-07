@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72" viewBox="0 0 72 72" role="img">
+  <circle cx="36" cy="36" r="34" fill="#FFFFFF"/>
+  <rect x="14" y="16" width="44" height="40" rx="6" fill="#111827"/>
+  <text x="36" y="42" text-anchor="middle" font-size="16" font-family="Arial, sans-serif" font-weight="700" fill="#F59E0B">Tly</text>
+  <rect x="20" y="22" width="32" height="4" rx="1" fill="#2563EB"/>
+</svg>

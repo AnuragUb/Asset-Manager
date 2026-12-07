@@ -4,23 +4,24 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Asset Manager (Beta)</title>
-    <link rel="shortcut icon" href="/favicon.ico?v=6.44">
-    <link rel="icon" type="image/png" sizes="32x32" href="/static/logo.png?v=6.44">
-    <link rel="icon" type="image/png" sizes="192x192" href="/static/logo.png?v=6.44">
-    <link rel="apple-touch-icon" href="/static/logo.png?v=6.44">
-    <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
-    <link rel="stylesheet" href="/static/style.css?v=7.166">
+    <link rel="shortcut icon" href="/favicon.ico?v=7.270">
+    <link rel="icon" type="image/png" sizes="32x32" href="/static/favicon_io/favicon-32x32.png?v=7.270">
+    <link rel="icon" type="image/png" sizes="192x192" href="/static/favicon_io/android-chrome-192x192.png?v=7.270">
+    <link rel="apple-touch-icon" href="/static/favicon_io/apple-touch-icon.png?v=7.270">
+    <link href="/static/vendor/material-icons.css?v=7.272" rel="stylesheet">
+    <link rel="stylesheet" href="/static/style.css?v=7.172">
     <link rel="stylesheet" href="/static/login-lamp.css?v=1.7">
     <link rel="stylesheet" href="/templates/documents/dc/delivery-challan.css?v=1.9">
-    <link rel="stylesheet" href="/static/modal.css?v=6.46">
+    <link rel="stylesheet" href="/static/modal.css?v=6.47">
     <link rel="stylesheet" href="/static/sidebar-raul.css?v=6.45">
     <link rel="stylesheet" href="/static/mobile.css?v=6.45">
     <link rel="stylesheet" href="/static/tally.css?v=1.3">
-    <link href="https://unpkg.com/tabulator-tables@5.5.0/dist/css/tabulator.min.css" rel="stylesheet">
-    <script type="text/javascript" src="https://unpkg.com/tabulator-tables@5.5.0/dist/js/tabulator.min.js"></script>
-    <script type="text/javascript" src="https://oss.sheetjs.com/sheetjs/xlsx.full.min.js"></script>
+    <link rel="stylesheet" href="/static/project-map.css?v=1.10">
+    <link href="/static/vendor/tabulator.min.css?v=5.5.0" rel="stylesheet">
+    <script type="text/javascript" src="/js/vendor/tabulator.min.js?v=5.5.0"></script>
+    <script type="text/javascript" src="/js/vendor/xlsx.full.min.js?v=7.272"></script>
     <script src="/js/vendor/chart.umd.js?v=7.60"></script>
-    <script type="text/javascript" src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+    <script type="text/javascript" src="/js/vendor/html5-qrcode.min.js?v=7.272"></script>
     <script type="text/javascript" src="/js/sidebar-raul.js?v=6.45" defer></script>
     <style>
         /* Skeleton Loader Styles */
@@ -138,6 +139,10 @@
             max-height: 90vh;
             overflow-y: auto;
             border: 1px solid #e5e7eb;
+        }
+        #assetListModal .modal-content {
+            overflow: hidden !important;
+            max-height: 92vh;
         }
 
         .modal-content h3 {
@@ -425,7 +430,7 @@
                     <div class="burger-line line-bottom" aria-hidden="true"></div>
                 </button>
                     <div class="app-logo-container">
-                        <img src="/static/logo.png?v=1.1" alt="Logo" class="app-logo">
+                        <img src="/static/favicon_io/apple-touch-icon.png?v=7.270" alt="Logo" class="app-logo">
                         <span class="app-title-mini">Beta</span>
                     </div>
                 </div>
@@ -451,6 +456,7 @@
                         <li><a href="#home-view" class="nav-link" id="nav-dashboard">Assets</a></li>
                         <li><a href="#inventory-view" class="nav-link" id="nav-inventory">Inventory</a></li>
                         <li><a href="#sets-view" class="nav-link" id="nav-sets">Sets</a></li>
+                        <li><a href="#project-map-view" class="nav-link" id="nav-project-map">Project Map</a></li>
                         <li class="hidden"><a href="#projects-view" class="nav-link" id="nav-projects">Projects</a></li>
                         <li><a href="#warranty-view" class="nav-link" id="nav-warranty">Warranty</a></li>
                         <li class="hidden"><a href="#physical-intakes-view" class="nav-link" id="nav-physical-intakes">Physical Intake</a></li>
@@ -521,7 +527,7 @@
                         <button type="button" class="login-cube-btn" id="loginCubeBtn" aria-label="Double-click to turn on the login form">
                             <span class="login-cube-backglow" aria-hidden="true"></span>
                             <span class="login-cube-stage">
-                                <img src="/static/logo.png?v=1.1" alt="AssetEngine" class="login-cube-logo">
+                                <img src="/static/favicon_io/apple-touch-icon.png?v=7.270" alt="AssetEngine" class="login-cube-logo">
                                 <span class="login-cube-well" aria-hidden="true">
                                     <svg viewBox="0 0 240 240" preserveAspectRatio="xMidYMid meet">
                                         <defs>
@@ -681,8 +687,8 @@
                     </div>
 
                     <!-- Sheet Section (Excel View) -->
-                    <div id="sheet-view" class="view hidden" style="flex: 1;">
-                        <div class="view-toolbar">
+                    <div id="sheet-view" class="view hidden">
+                        <div class="view-toolbar" style="flex-shrink: 0;">
                             <h2 class="view-title">Excel Sheet View</h2>
                             <div class="view-actions">
                                 <button class="action-button red" id="btnBulkDeleteSheet" style="display: none;">Bulk Delete</button>
@@ -693,6 +699,7 @@
                             </div>
                         </div>
                         <div class="grid-container">
+                            <div class="frozen-table-hscroll" id="excel-grid-hscroll" aria-hidden="true"><div class="frozen-table-hscroll-spacer"></div></div>
                             <div id="excel-grid"></div>
                         </div>
                     </div>
@@ -1526,7 +1533,7 @@
                                 <div class="prd-title-actions">
                                     <button class="action-button grey prd-sm-btn" id="btnOpenZohoCatalog" aria-expanded="false" aria-controls="zohoCatalogSection">Zoho Product Reference</button>
                                     <button class="action-button blue prd-sm-btn" id="btnCreateFromCatalog" aria-label="Create AssetEngine Product from Zoho">Create Against Zoho Products</button>
-                                    <button class="action-button grey prd-standalone-btn prd-sm-btn" id="btnCreateProduct" aria-label="Standalone AE Product"><img src="/static/logo.png?v=6.44" alt="" class="prd-standalone-logo" aria-hidden="true">Standalone AE Product</button>
+                                    <button class="action-button grey prd-standalone-btn prd-sm-btn" id="btnCreateProduct" aria-label="Standalone AE Product"><img src="/static/favicon_io/apple-touch-icon.png?v=7.270" alt="" class="prd-standalone-logo" aria-hidden="true">Standalone AE Product</button>
                                     <button class="action-button grey prd-sm-btn" id="btnImportProducts" aria-label="Import Products from CSV or Excel">Import Products</button>
                                 </div>
                             </div>
@@ -1690,7 +1697,7 @@
                         <div id="physicalIntakesContent" style="flex: 1; min-height: 0; overflow-y: auto;"></div>
                     </div>
 
-                    <div id="inventory-view" class="view hidden" style="flex: 1; overflow: hidden; padding: 14px 20px; gap: 10px;">
+                    <div id="inventory-view" class="view hidden" style="flex: 1 1 0; min-height: 0; height: 100%; overflow: hidden; padding: 14px 20px; gap: 10px; display: flex; flex-direction: column;">
                         <div class="view-toolbar" style="margin-bottom: 8px; flex-shrink: 0;">
                             <div style="display: flex; align-items: center; gap: 10px;">
                                 <h2 class="view-title" id="inventoryWorkspaceTitle" style="margin: 0; font-size: 18px;">Inventory</h2>
@@ -1706,15 +1713,15 @@
                                 <button class="action-button green" id="btnAddInventoryItem">+ Physical Intake</button>
                             </div>
                         </div>
-                        <div style="display: flex; flex-direction: column; gap: 16px; flex: 1; min-height: 0;">
-                            <div class="card-panel" style="display: flex; justify-content: space-between; align-items: flex-start; gap: 16px;">
+                        <div class="inventory-workspace-body">
+                            <div class="card-panel" style="display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-shrink: 0;">
                                 <div>
                                     <h3 id="inventoryPanelTitle" style="margin: 0 0 6px 0;">All Inventory</h3>
                                     <p id="inventoryPanelSubtitle" style="margin: 0; color: #667085;">INVENTORY = quantity-tracked physical holding. Total, Available, and Reserved are the operator quantities. This is not a Product. Procurement stock arrives through Receipt Notes. Existing / non-procurement stock is registered with Physical Intake.</p>
                                 </div>
                                 <div id="inventoryStats" style="display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end;"></div>
                             </div>
-                            <div id="inventoryContent" style="flex: 1; min-height: 0; overflow-y: auto;"></div>
+                            <div id="inventoryContent"></div>
                         </div>
                     </div>
 
@@ -1735,6 +1742,11 @@
                             </div>
                         </div>
                         <div id="projectsGrid" style="flex: 1; min-height: 0; overflow-x: auto; overflow-y: hidden;"></div>
+                    </div>
+
+                    <!-- Project Map View (lazy-loaded; no CAD/images until opened) -->
+                    <div id="project-map-view" class="view hidden" style="flex: 1; flex-direction: column; overflow: hidden; padding: 20px; height: 100%;">
+                        <div id="project-map-root" class="project-map-shell"></div>
                     </div>
 
                     <!-- Warranty View -->
@@ -2596,34 +2608,37 @@
 
             <!-- Modal for Asset List View -->
             <div id="assetListModal" class="modal">
-                <div class="modal-content" style="max-width: 90%; width: 1000px;">
+                <div class="modal-content asset-list-modal-content">
                     <span class="close-modal">&times;</span>
                     <h3 id="assetListTitle">Asset List</h3>
-                    <div class="table-container" style="max-height: 60vh; overflow-y: auto; margin-top: 15px;">
-                        <table id="tblAssetList">
-                            <thead>
-                                <tr>
-                                    <th>ID</th>
-                                    <th>Icon</th>
-                                    <th>Item Name</th>
-                                    <th>Status</th>
-                                    <th>Make</th>
-                                    <th>Model</th>
-                                    <th>Serial No</th>
-                                    <th>Location</th>
-                                    <th>Assigned To</th>
-                                    <th>Purchase Date</th>
-                                    <th>Warranty</th>
-                                    <th>Quantity</th>
-                                    <th>Parent ID</th>
-                                    <th>Details</th>
-                                    <th>QR Code</th>
-                                </tr>
-                            </thead>
-                            <tbody id="tblBodyAssetList">
-                                <!-- Rows will be dynamically inserted here -->
-                            </tbody>
-                        </table>
+                    <div class="frozen-table-shell" id="assetListTableShell">
+                        <div class="frozen-table-head-host"></div>
+                        <div class="frozen-table-body table-container">
+                            <table id="tblAssetList">
+                                <thead>
+                                    <tr>
+                                        <th>ID</th>
+                                        <th>Icon</th>
+                                        <th>Item Name</th>
+                                        <th>Status</th>
+                                        <th>Make</th>
+                                        <th>Model</th>
+                                        <th>Serial No</th>
+                                        <th>Location</th>
+                                        <th>Assigned To</th>
+                                        <th>Purchase Date</th>
+                                        <th>Warranty</th>
+                                        <th>Quantity</th>
+                                        <th>Parent ID</th>
+                                        <th>Details</th>
+                                        <th>QR Code</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tblBodyAssetList">
+                                    <!-- Rows will be dynamically inserted here -->
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -3197,7 +3212,7 @@
     </div>
 </div>
 
-<script type="module" src="/js/main.js?v=7.267"></script>
+<script type="module" src="/js/main.js?v=7.311"></script>
 <script>
     // Module Load Watchdog
     window.addEventListener('load', () => {
@@ -3343,7 +3358,7 @@
             <!-- Header Section -->
             <div class="job-card-header">
                 <div class="header-left">
-                    <img src="/static/cineom-logo.png" alt="CINEOM" class="cineom-logo-img">
+                    <img alt="CINEOM" class="cineom-logo-img" data-src="/static/cineom-logo.png">
                 </div>
                 <div class="header-right">
                     <div class="company-address-info">

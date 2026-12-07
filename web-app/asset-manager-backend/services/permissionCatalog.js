@@ -178,6 +178,10 @@ const NEW_PERMISSIONS = [
   { key: 'dc.remarks', description: 'Manage DC remarks', category: 'action' },
   { key: 'dc.reason.manage', description: 'Add / edit / deactivate DC dispatch reasons', category: 'action' },
 
+  { key: 'project_map.view', description: 'View Project Map workspace / projects', category: 'page' },
+  { key: 'project_map.edit', description: 'Edit Project Map drawings, revisions, and markers', category: 'action' },
+  { key: 'project_map.manage', description: 'Create and configure Project Map projects', category: 'action' },
+
   { key: 'project.create', description: 'Create projects', category: 'action' },
   { key: 'project.edit', description: 'Edit projects / orders / temp assets', category: 'action' },
   { key: 'project.delete', description: 'Delete projects', category: 'action' },
@@ -217,7 +221,7 @@ const MANAGER_VIEWS = [
   'purchase_book.view', 'purchase_order.view', 'receipt_note.view',
   'return_log.view', 'procurement_reconciliation.view', 'vendor_return.view',
   'reservation.view', 'set.view', 'dc.view', 'physical_intake.view',
-  'warranty.view', 'release.view', 'history.view',
+  'warranty.view', 'release.view', 'history.view', 'project_map.view',
   'module.assets.access'
 ];
 
@@ -227,6 +231,7 @@ const MANAGER_VIEWS = [
  * category.delete (superuser-only).
  */
 const MANAGER_ACTIONS = [
+  'project_map.edit',
   'asset.create', 'asset.edit', 'asset.delete', 'asset.edit_price',
   'asset.restore', 'asset.sell', 'asset.release_to_store', 'asset.break', 'asset.convert',
   'inventory.create', 'inventory.edit', 'inventory.delete', 'inventory.restore', 'inventory.adjust',
@@ -302,6 +307,7 @@ const LOGISTICS_EXECUTIVE_ACTIONS = LOGISTICS_ACTIONS;
 const USER_VIEWS = [
   'dashboard.view', 'asset.view', 'asset.search',
   'inventory.view', 'project.view', 'set.view', 'warranty.view',
+  'project_map.view',
   'module.assets.access'
 ];
 
@@ -357,7 +363,8 @@ const ADMIN_GRANTS = [
   'module.network.access', 'module.network_scanner.access',
   'zoho.oauth.manage',
   'network.credentials.manage', 'network.contacts.manage',
-  'settings.view'
+  'settings.view',
+  'project_map.manage'
 ];
 
 /** Superuser — all operational keys in catalog (plus centralized bypass at runtime). */

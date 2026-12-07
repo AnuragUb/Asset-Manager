@@ -50,6 +50,7 @@ services:
       - /app/web-app/asset-manager-backend/node_modules
       - /app/web-app/asset-manager-frontend/node_modules
       - ./input:/app/input
+      - project_map_storage:/app/project-map-storage
     environment:
       - NODE_ENV=production
       - PORT=8080
@@ -59,6 +60,8 @@ services:
       - DB_USER=${DB_USER:-postgres}
       - DB_PASSWORD=${DB_PASSWORD:-password}
       - DB_PORT=5432
+      - PROJECT_MAP_DB_NAME=${PROJECT_MAP_DB_NAME:-asset_engine_project_map}
+      - PROJECT_MAP_STORAGE_ROOT=/app/project-map-storage
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - DB_ENCRYPTION_KEY=${DB_ENCRYPTION_KEY:-a-very-secret-key-32-chars-long!!!}
@@ -81,6 +84,7 @@ services:
       - /app/web-app/asset-manager-backend/node_modules
       - /app/web-app/asset-manager-frontend/node_modules
       - ./input:/app/input
+      - project_map_storage:/app/project-map-storage
     environment:
       - NODE_ENV=test
       - PORT=9090
@@ -90,6 +94,8 @@ services:
       - DB_USER=${DB_USER:-postgres}
       - DB_PASSWORD=${DB_PASSWORD:-password}
       - DB_PORT=5432
+      - PROJECT_MAP_DB_NAME=asset_engine_project_map_test
+      - PROJECT_MAP_STORAGE_ROOT=/app/project-map-storage
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - DB_ENCRYPTION_KEY=${DB_ENCRYPTION_KEY:-a-very-secret-key-32-chars-long!!!}
@@ -97,3 +103,4 @@ services:
 
 volumes:
   postgres_data:
+  project_map_storage:

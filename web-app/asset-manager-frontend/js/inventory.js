@@ -1,4 +1,4 @@
-import { showToast, hasPermission } from './utils.js?v=6.60';
+import { showToast, hasPermission, bindFrozenTableShell } from './utils.js?v=7.47';
 import { HierarchyManager } from './hierarchy.js?v=6.69';
 import {
     getEventDisplayName,
@@ -1183,10 +1183,12 @@ function renderInventoryItemsTable(items) {
     }).join('');
 
     return `
-        <div class="card-panel" style="padding: 0; overflow-x: auto;">
+        <div class="frozen-table-shell">
+            <div class="frozen-table-head-host"></div>
+            <div class="frozen-table-body">
             <table id="inventoryItemsDataTable" style="width: 100%; border-collapse: collapse; min-width: 1600px;">
                 <thead>
-                    <tr style="background: #f8fafc; position: sticky; top: 0; z-index: 1;">
+                    <tr>
                         <th style="text-align: left; padding: 10px 12px; border-bottom: 1px solid #e2e8f0; font-size: 13px;">ID</th>
                         <th style="text-align: left; padding: 10px 12px; border-bottom: 1px solid #e2e8f0; font-size: 13px;">Icon</th>
                         <th style="text-align: left; padding: 10px 12px; border-bottom: 1px solid #e2e8f0; font-size: 13px;">Item Name</th>
@@ -1207,6 +1209,7 @@ function renderInventoryItemsTable(items) {
                     ${rows}
                 </tbody>
             </table>
+            </div>
         </div>
     `;
 }
@@ -1364,8 +1367,8 @@ function renderInventoryItems() {
     content.innerHTML = `
         ${visibleNodeCardsHtml ? `<div><div class="asset-grid" style="height: auto; width: 100%;">${visibleNodeCardsHtml}</div>${renderPaginationControls(nodePageMeta, 'nodes')}</div>` : ''}
         ${haveAnyItemsToShow ? `
-            <div style="margin-top: 18px;">
-                ${itemsSectionTitle ? `<div style="margin: 0 0 10px 0; font-weight: 700; color: #475569; font-size: 13px;">${itemsSectionTitle}</div>` : ''}
+            <div class="${viewMode === 'table' ? 'frozen-table-section' : ''}" style="margin-top: 18px;">
+                ${itemsSectionTitle ? `<div style="margin: 0 0 10px 0; font-weight: 700; color: #475569; font-size: 13px; flex-shrink: 0;">${itemsSectionTitle}</div>` : ''}
                 ${viewMode === 'cards' ? `<div class="asset-grid" style="height: auto; width: 100%;">${itemsInnerHtml}</div>` : itemsInnerHtml}
                 ${renderPaginationControls(paginationKeyForItems, 'items')}
             </div>
@@ -1399,6 +1402,8 @@ function renderInventoryItems() {
     });
 
     // ---- TABLE view row handlers ----
+    content.querySelectorAll('.frozen-table-shell').forEach((shell) => bindFrozenTableShell(shell));
+
     content.querySelectorAll('tr.inventory-table-row').forEach(tr => {
         tr.addEventListener('click', () => {
             const itemId = tr.getAttribute('data-item-id');
@@ -2305,7 +2310,7 @@ function renderConsumedInventoryView() {
             <button type="button" class="action-button blue" id="btnConsumedApplyFilters">Filter</button>
             <button type="button" class="action-button grey" id="btnConsumedClearFilters">Clear</button>
         </div>
-        ${items.length ? `${renderInventoryItemsTable(consumedPage.pageItems)}${renderPaginationControls(consumedPage, 'items')}` : `
+        ${items.length ? `<div class="frozen-table-section">${renderInventoryItemsTable(consumedPage.pageItems)}${renderPaginationControls(consumedPage, 'items')}</div>` : `
             <div class="card-panel" style="padding:30px; text-align:center; color:#667085;">
                 No consumed inventory items found.
             </div>
@@ -2330,6 +2335,8 @@ function renderConsumedInventoryView() {
             </table>
         </div>
     `;
+
+    content.querySelectorAll('.frozen-table-shell').forEach((shell) => bindFrozenTableShell(shell));
 
     // Reuse table action wiring for consumed rows (lookup from consumedItems)
     content.querySelectorAll('.inv-row-edit, .inv-row-details, .inv-row-qty-history, .inv-row-qty-usage, .inv-row-print-qr, .inv-row-consume').forEach((btn) => {

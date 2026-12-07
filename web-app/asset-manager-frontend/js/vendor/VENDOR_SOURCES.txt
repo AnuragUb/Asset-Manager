@@ -1,0 +1,5 @@
+tabulator.min.js / tabulator.min.css — tabulator-tables@5.5.0 (unpkg)
+xlsx.full.min.js — https://oss.sheetjs.com/sheetjs/xlsx.full.min.js
+html5-qrcode.min.js — html5-qrcode@2.3.8 (unpkg)
+material-icons — Google Fonts v145 woff2 (local /static/vendor)
+chart.umd.js — Chart.js 4.4.9 (npm vendor:chartjs)

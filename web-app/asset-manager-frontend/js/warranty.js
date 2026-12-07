@@ -85,7 +85,7 @@ export function initWarrantyView() {
                     // For now, let's show all assets in the category
                     const category = localStorage.getItem('selectedAssetCategory') || 'IT';
                     const assets = (window.allAssets || []).filter(a => 
-                        a.Category === category && 
+                        (typeof window.assetInLoginModule === 'function' ? window.assetInLoginModule(a, category) : a.Category === category) && 
                         !a.isPlaceholder && 
                         a.warranty_tracking !== 0 && 
                         a.warranty_tracking !== false
@@ -126,7 +126,7 @@ window.downloadWarrantyReport = function() {
     console.log('downloadWarrantyReport() called');
     const category = localStorage.getItem('selectedAssetCategory') || 'IT';
     const assets = (window.allAssets || []).filter(a => 
-        a.Category === category && 
+        (typeof window.assetInLoginModule === 'function' ? window.assetInLoginModule(a, category) : a.Category === category) && 
         !a.isPlaceholder && 
         a.warranty_tracking !== 0 && 
         a.warranty_tracking !== false
@@ -422,7 +422,7 @@ export function updateWarrantyChart() {
     
     if (ctx) {
         const category = localStorage.getItem('selectedAssetCategory') || 'IT';
-        const assets = (window.allAssets || []).filter(a => a.Category === category);
+        const assets = (window.allAssets || []).filter(a => typeof window.assetInLoginModule === 'function' ? window.assetInLoginModule(a, category) : a.Category === category);
         const counts = warrantyRanges.map(() => 0);
 
         assets.forEach(asset => {
@@ -676,7 +676,7 @@ export function downloadWarrantyReport() {
     const assignmentSearch = (document.getElementById('warrantyAssignmentFilter')?.value || '').toLowerCase().trim();
     
     let assets = (window.allAssets || []).filter(a => 
-        a.Category === category && 
+        (typeof window.assetInLoginModule === 'function' ? window.assetInLoginModule(a, category) : a.Category === category) && 
         !a.isPlaceholder && 
         a.warranty_tracking !== 0 && 
         a.warranty_tracking !== false

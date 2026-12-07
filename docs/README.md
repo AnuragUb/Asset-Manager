@@ -48,6 +48,8 @@ Single entry point for AssetEngine / CineEAM documentation.
 | [Auth infrastructure](./AUTH_INFRASTRUCTURE_IMPLEMENTATION.md) | Signup, login, Remember Me, logout, password reset, cookie/session policy |
 | [Sourced vs Adopted lifecycle (ADR)](./Architecture_and_ADRs/01_adrs/LIFECYCLE_SOURCED_ADOPTED_ADR.md) | Sourced (PO → RN → stock) vs Adopted (Physical Intake then PO + RN). Awaiting Adoption, Receipt Note calendar windows, Asset pie / Inventory donut. **Not implemented.** |
 | [Frontend stack — React deferred (ADR)](./Architecture_and_ADRs/01_adrs/FRONTEND_REACT_ADR.md) | Vanilla SPA now; React later for UI logic after the product is stable. Express stays the server. **Does not authorize a rewrite.** |
+| [Project Map architecture](../ASSETENGINE_PROJECT_MAP_ARCHITECTURE.md) | Spatial module: separate DB, file storage, CAD conversion, lazy UI |
+| [Project Map DB boundary (ADR)](./Architecture_and_ADRs/01_adrs/PROJECT_MAP_DATABASE_BOUNDARY_ADR.md) | Dedicated `asset_engine_project_map` database; no asset-row duplication |
 | [Zoho Books integration research](./Architecture_and_ADRs/03_audits_and_research/ZOHO_BOOKS_INTEGRATION_ARCHITECTURE_RESEARCH.md) | Books companion architecture (research only; not implemented) |
 
 ---

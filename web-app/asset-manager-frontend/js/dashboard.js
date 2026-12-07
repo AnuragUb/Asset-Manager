@@ -1,10 +1,25 @@
-import { showView, TABULATOR_BASE_CONFIG, robustRedraw, registerTabulator, showToast, hasPermission, canViewPrice, canEditPrice, applyRbacUiRestrictions } from './utils.js?v=6.59';
+import { showView, TABULATOR_BASE_CONFIG, robustRedraw, registerTabulator, bindTabulatorTopScrollbar, bindFrozenTableShell, showToast, hasPermission, canViewPrice, canEditPrice, applyRbacUiRestrictions } from './utils.js?v=7.47';
 import { HierarchyManager } from './hierarchy.js?v=6.69';
 import { DataProcessor } from './dataProcessor.js?v=6.59';
 import { initScannerView } from './networkScanner.js?v=6.59';
 import { fetchWithAuth } from './auth.js?v=7.29';
 import { setupAssetReturnUI } from './conversions.js?v=7.28';
 import { initDcCreateModals, openDcCreateModal, refreshDcSummaries } from './dcCreateModals.js?v=1.2';
+import { classifyFolderPath, assetMatchesModule } from './folderPathClassify.js?v=1.1';
+
+function loginModuleName() {
+    return localStorage.getItem('selectedAssetCategory') || 'IT';
+}
+
+function assetInLoginModule(asset, moduleName) {
+    return assetMatchesModule(
+        asset,
+        moduleName || loginModuleName(),
+        window.allFolders || [],
+        window.allAssetKinds || []
+    );
+}
+window.assetInLoginModule = assetInLoginModule;
 
 window.showSetImportTemplate = function(forcedType) {
     const type = forcedType || (confirm('Download IT-specific template? (Click Cancel for General template)') ? 'it' : 'general');
@@ -1700,7 +1715,7 @@ function toggleSelectionMode(enable) {
         renderDashboard(window.allAssets, () => {
             const category = localStorage.getItem('selectedAssetCategory');
             const query = window.currentSearchQuery;
-            let assets = window.allAssets.filter(a => a.Category === category);
+            let assets = window.allAssets.filter(a => assetInLoginModule(a, category));
             if (query) assets = assets.filter(a => matchesQuery(a, query));
             return assets;
         });
@@ -2429,7 +2444,7 @@ function initDCView() {
 
             const matches = allSearchableAssets.filter(a =>
                 isDcSelectableHolding(a) &&
-                ((category === 'ALL' || a.Category === category) || !a.Category) &&
+                ((category === 'ALL' || assetInLoginModule(a, category)) || !a.Category) &&
                 matchesQuery(a, query)
             ).slice(0, 10);
 
@@ -3453,7 +3468,7 @@ async function initSheetView() {
         console.log('Loading temporary assets into sheet view:', assets.length);
     } else {
         assets = (window.allAssets || []).filter(a => 
-            a.Category === category && 
+            assetInLoginModule(a, category) && 
             !(a.isPlaceholder === true || a.isPlaceholder === 1 || a.isPlaceholder === 'true')
         );
 
@@ -3630,6 +3645,7 @@ async function initSheetView() {
 
     window.tabulatorInstance = new Tabulator("#excel-grid", {
         ...TABULATOR_BASE_CONFIG,
+        layout: "fitDataStretch",
         paginationSize: 10,
         data: assets,
         placeholder: "No assets found",
@@ -3671,6 +3687,7 @@ async function initSheetView() {
     
     // Ensure redraw to handle flexbox initialization
     robustRedraw(window.tabulatorInstance);
+    bindTabulatorTopScrollbar(window.tabulatorInstance);
 }
 
 // matchesQuery is already defined at top of file
@@ -4317,7 +4334,7 @@ function syncGlobalSearchPlaceholder() {
             if (!query) {
                 renderDashboard(window.allAssets, () => {
                     const category = localStorage.getItem('selectedAssetCategory');
-                    return (window.allAssets || []).filter(a => !category || a.Category === category);
+                    return (window.allAssets || []).filter(a => !category || assetInLoginModule(a, category));
                 });
                 return;
             }
@@ -7125,7 +7142,7 @@ export function renderDashboard(assets, filteredAssets) {
         displayNodes = manager.getModuleTree(category);
         console.log(`[Dashboard] Root nodes for ${category}:`, displayNodes.length);
         
-        recursiveAssets = assets.filter(a => a.Category === category);
+        recursiveAssets = assets.filter(a => assetInLoginModule(a, category));
         directAssets = []; // Root has no "direct" assets, they all belong to a Kind
         overviewTitle = `${category} Assets`;
         
@@ -7381,30 +7398,32 @@ export function renderDashboard(assets, filteredAssets) {
         }).join('');
 
         return `
-            <div class="card-panel" style="padding: 0; overflow-x: auto;">
-                <table style="width: 100%; border-collapse: collapse; min-width: 1600px;">
-                    <thead>
-                        <tr style="background: #f8fafc; position: sticky; top: 0; z-index: 1;">
-                            <th style="text-align: left; padding: 10px 12px; border-bottom: 1px solid #e2e8f0; font-size: 13px;">ID</th>
-                            <th style="text-align: left; padding: 10px 12px; border-bottom: 1px solid #e2e8f0; font-size: 13px;">Icon</th>
-                            <th style="text-align: left; padding: 10px 12px; border-bottom: 1px solid #e2e8f0; font-size: 13px;">Item Name</th>
-                            <th style="text-align: left; padding: 10px 12px; border-bottom: 1px solid #e2e8f0; font-size: 13px;">Status</th>
-                            <th style="text-align: left; padding: 10px 12px; border-bottom: 1px solid #e2e8f0; font-size: 13px;">Make</th>
-                            <th style="text-align: left; padding: 10px 12px; border-bottom: 1px solid #e2e8f0; font-size: 13px;">Model</th>
-                            <th style="text-align: left; padding: 10px 12px; border-bottom: 1px solid #e2e8f0; font-size: 13px;">Serial No</th>
-                            <th style="text-align: left; padding: 10px 12px; border-bottom: 1px solid #e2e8f0; font-size: 13px;">Location</th>
-                            <th style="text-align: left; padding: 10px 12px; border-bottom: 1px solid #e2e8f0; font-size: 13px;">Assigned To</th>
-                            <th style="text-align: left; padding: 10px 12px; border-bottom: 1px solid #e2e8f0; font-size: 13px;">Purchase Date</th>
-                            <th style="text-align: left; padding: 10px 12px; border-bottom: 1px solid #e2e8f0; font-size: 13px;">Warranty</th>
-                            <th style="text-align: right; padding: 10px 12px; border-bottom: 1px solid #e2e8f0; font-size: 13px;">Total Quantity</th>
-                            <th style="text-align: left; padding: 10px 12px; border-bottom: 1px solid #e2e8f0; font-size: 13px;">Parent ID</th>
-                            <th style="text-align: left; padding: 10px 12px; border-bottom: 1px solid #e2e8f0; font-size: 13px;">Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        ${bodyHtml}
-                    </tbody>
-                </table>
+            <div class="dash-table-frame">
+                <div class="dash-table-scroll">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Icon</th>
+                                <th>Item Name</th>
+                                <th>Status</th>
+                                <th>Make</th>
+                                <th>Model</th>
+                                <th>Serial No</th>
+                                <th>Location</th>
+                                <th>Assigned To</th>
+                                <th>Purchase Date</th>
+                                <th>Warranty</th>
+                                <th style="text-align: right;">Total Quantity</th>
+                                <th>Parent ID</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${bodyHtml}
+                        </tbody>
+                    </table>
+                </div>
             </div>
         `;
     }
@@ -7549,6 +7568,39 @@ export function renderDashboard(assets, filteredAssets) {
 
     const HOLDING_PAGE_SIZE = 10;
     if (!window.dashboardHoldingPage) window.dashboardHoldingPage = {};
+    function applyDashTableViewport(isTable) {
+        if (assetGridWrapper) {
+            assetGridWrapper.classList.toggle('dash-table-mode', !!isTable);
+            if (isTable) {
+                assetGridWrapper.style.overflow = 'hidden';
+                assetGridWrapper.style.overflowX = 'hidden';
+                assetGridWrapper.style.overflowY = 'hidden';
+                assetGridWrapper.style.display = 'flex';
+                assetGridWrapper.style.flexDirection = 'column';
+            } else {
+                assetGridWrapper.style.overflow = '';
+                assetGridWrapper.style.overflowX = 'hidden';
+                assetGridWrapper.style.overflowY = 'auto';
+                assetGridWrapper.style.display = 'block';
+                assetGridWrapper.style.flexDirection = '';
+            }
+        }
+        if (assetGrid) {
+            if (isTable) {
+                assetGrid.style.display = 'flex';
+                assetGrid.style.flexDirection = 'column';
+                assetGrid.style.height = '100%';
+                assetGrid.style.minHeight = '0';
+                assetGrid.style.overflow = 'hidden';
+            } else {
+                assetGrid.style.display = 'grid';
+                assetGrid.style.flexDirection = '';
+                assetGrid.style.height = 'auto';
+                assetGrid.style.minHeight = '';
+                assetGrid.style.overflow = '';
+            }
+        }
+    }
     function paintHoldingList(rows, mode, scope) {
         const safeRows = Array.isArray(rows) ? rows : [];
         const key = `${parentNode ? parentNode.ID : 'root'}|${scope}|${mode}|${window.currentSearchQuery || ''}`;
@@ -7559,20 +7611,24 @@ export function renderDashboard(assets, filteredAssets) {
         const pageItems = safeRows.slice((page - 1) * HOLDING_PAGE_SIZE, page * HOLDING_PAGE_SIZE);
 
         if (mode === 'table') {
-            const wrapper = document.createElement('div');
-            wrapper.style.cssText = 'grid-column: 1 / -1;';
-            wrapper.innerHTML = renderAssetsTable(pageItems);
-            assetGrid.appendChild(wrapper);
-            wireDashboardTableRowHandlers(wrapper, pageItems);
-        } else if (pageItems.length) {
-            renderDashboardCardsGrid(assetGrid, pageItems);
+            applyDashTableViewport(true);
+            assetGrid.innerHTML = renderAssetsTable(pageItems);
+            wireDashboardTableRowHandlers(assetGrid, pageItems);
         } else {
-            renderDashboardCardsGrid(assetGrid, []);
+            applyDashTableViewport(false);
+            if (pageItems.length) {
+                renderDashboardCardsGrid(assetGrid, pageItems);
+            } else {
+                renderDashboardCardsGrid(assetGrid, []);
+            }
         }
 
         if (totalPages <= 1) return;
         const pager = document.createElement('div');
-        pager.style.cssText = 'grid-column: 1 / -1; display: flex; justify-content: center; align-items: center; gap: 10px; margin: 14px 0 6px;';
+        pager.className = 'dash-holding-pager';
+        pager.style.cssText = mode === 'table'
+            ? 'display: flex; justify-content: center; align-items: center; gap: 10px; margin: 14px 0 6px;'
+            : 'grid-column: 1 / -1; display: flex; justify-content: center; align-items: center; gap: 10px; margin: 14px 0 6px;';
         pager.innerHTML = `
             <button type="button" class="action-button grey dash-holding-page" data-page="${page - 1}" ${page <= 1 ? 'disabled' : ''}>Prev</button>
             <span style="font-size: 12px; color: #667085; font-weight: 600;">Page ${page} of ${totalPages} · ${total} assets</span>
@@ -7612,7 +7668,7 @@ export function renderDashboard(assets, filteredAssets) {
         return;
     } else {
         // Ensure standard view elements are visible if we are not in Kanban mode
-        if (assetGrid) assetGrid.style.display = 'grid';
+        applyDashTableViewport(false);
         if (assetGridWrapper) assetGridWrapper.style.display = 'block';
         if (assetKanban) {
             assetKanban.classList.add('hidden');
@@ -8085,7 +8141,7 @@ function kindNameIsUniqueInModule(name, moduleName) {
 
 function assetBelongsUnderNode(asset, node, category) {
     if (!asset || !node) return false;
-    if (category && (asset.Category || asset.category) !== category) return false;
+    if (category && !assetInLoginModule(asset, category)) return false;
     const nodePath = hierarchyPathForNode(node);
     const stored = assetFolderPathText(asset);
     if (stored && nodePath) {
@@ -9144,12 +9200,11 @@ export async function editAsset(asset) {
         splitSection.style.display = 'none';
         splitList.innerHTML = '';
         
-        // Fetch children (splits)
+        // Use holdings already in memory; do not refetch /api/assets?all=true
         try {
-            const resp = await fetch(`/api/assets?all=true`);
-            if (resp.ok) {
-                const allAssets = await resp.json();
-                if (Array.isArray(allAssets)) {
+            const cached = window.allAssets || window.assets;
+            const allAssets = Array.isArray(cached) ? cached : [];
+            if (allAssets.length) {
                     const children = allAssets.filter(a => String(a.ParentId || a.parentid).toLowerCase() === String(asset.ID || asset.id).toLowerCase());
                     if (children.length > 0) {
                         splitSection.style.display = 'block';
@@ -9171,7 +9226,6 @@ export async function editAsset(asset) {
                             };
                         });
                     }
-                }
             }
         } catch (err) {
             console.error('Error fetching split assets:', err);
@@ -9781,7 +9835,7 @@ function showAssetList(nodeOrKindName) {
         const isPlaceholder = (a.isPlaceholder === true || a.isPlaceholder === 1 || a.isPlaceholder === 'true');
         const isComp = a.isComponent === true || a.isComponent === 'true' || a.isComponent === 1 || a.isComponent === '1';
         if (listNode && assetFolderPathText(a) && hierarchyPathForNode(listNode)) {
-            return assetBelongsUnderNode(a, listNode, a.Category || listCategory) && !isPlaceholder && !isComp;
+            return assetBelongsUnderNode(a, listNode, listCategory) && !isPlaceholder && !isComp;
         }
         const assetType = (a.Type || '').toLowerCase().trim();
         const assetName = (a.Name || '').toLowerCase().trim();
@@ -10008,7 +10062,7 @@ function showAssetList(nodeOrKindName) {
                         window.openInventorySharedModal(raw, id);
                         return;
                     }
-                    import('./inventory.js?v=7.116').then(() => {
+                    import('./inventory.js?v=7.130').then(() => {
                         if (typeof window.openCrudModal === 'function') window.openCrudModal('item', raw);
                         else if (typeof window.openInventorySharedModal === 'function') window.openInventorySharedModal(raw, id);
                         else if (typeof editAsset === 'function') editAsset(row);
@@ -10085,6 +10139,9 @@ function showAssetList(nodeOrKindName) {
     }
 
     modal.style.display = 'flex';
+    requestAnimationFrame(() => {
+        requestAnimationFrame(() => bindFrozenTableShell(document.getElementById('assetListTableShell')));
+    });
 }
 window.showAssetList = showAssetList;
 
@@ -10787,12 +10844,13 @@ export function setupDashboardFormHandlers() {
                 if (!folderPath || pathParts.length < 2) {
                     throw new Error('Folder Path needs a folder and at least one existing category. Example: Cineom Assets / Accessories / URSA / Case');
                 }
+                const classified = classifyFolderPath(folderPath, window.allFolders || [], window.allAssetKinds || []);
                 const asset = {
                     ID: assetId || null,
-                    itemFolder: pathRoot,
-                    itemKind: pathParts[1] || '',
-                    itemBrandCategory: pathParts.length > 2 ? pathLeaf : '',
-                    Type: pathLeaf,
+                    itemFolder: classified.parent_folder || pathRoot,
+                    itemKind: classified.category || pathParts[1] || '',
+                    itemBrandCategory: classified.make || (pathParts.length > 2 ? pathLeaf : ''),
+                    Type: classified.type || pathLeaf,
                     ItemName: formData.get('itemName'),
                     ItemDescription: (() => {
                         const desc = String(formData.get('itemDescription') || '').trim();
@@ -10803,12 +10861,12 @@ export function setupDashboardFormHandlers() {
                     })(),
                     Icon: formData.get('itemIcon'),
                     Status: normalizedStatus,
-                    Make: formData.get('itemMake'),
+                    Make: classified.make || formData.get('itemMake'),
                     Model: formData.get('itemModel'),
                     SrNo: srNoValue,
                     is_batch: isBatchValue,
                     CurrentLocation: formData.get('itemLocation'),
-                    parent_folder: pathRoot || formData.get('itemFolder'),
+                    parent_folder: classified.parent_folder || pathRoot || formData.get('itemFolder'),
                     folder_path: folderPath || null,
                     DispatchReceiveDt: formData.get('itemDate'),
                     PurchaseDetails: formData.get('itemPurchase'),
@@ -10818,7 +10876,8 @@ export function setupDashboardFormHandlers() {
                     itemHsnCode: formData.get('itemHsnCode'),
                     AssignedTo: assignedToValue,
                     ParentId: cleanedParentId,
-                    Category: category,
+                    Category: classified.category || '',
+                    sub_category: classified.sub_category || '',
                     
                     // PO Linking
                     linked_po_item_id: form.dataset.linkedPoItemId || null,
@@ -11220,13 +11279,13 @@ export function setupDashboardFormHandlers() {
 
             // Get current assets in view for detailed report
             if (!parent) {
-                assetsToReport = (window.allAssets || []).filter(a => categoryMatch(a.Category, currentCategory));
+                assetsToReport = (window.allAssets || []).filter(a => assetInLoginModule(a, currentCategory));
             } else {
                 const manager = window.hierarchyManager;
                 if (manager) {
                     const descendants = manager.getDescendants(parent.ID, true);
                     const kindNames = descendants.filter(d => d.type === 'kind').map(d => d.Name);
-                    assetsToReport = (window.allAssets || []).filter(a => kindNames.includes(a.Type) && categoryMatch(a.Category, currentCategory));
+                    assetsToReport = (window.allAssets || []).filter(a => kindNames.includes(a.Type) && assetInLoginModule(a, currentCategory));
                 }
             }
 
@@ -11316,8 +11375,8 @@ function generateKindSummaryReport(moduleCategory) {
 
         const kindNode = manager ? manager.findNode(kind.ID || kind.id || kind.Name) : null;
         const kindAssets = assets.filter((a) => kindNode
-            ? assetBelongsUnderNode(a, kindNode, a.Category)
-            : (descendantKindNames.includes(a.Type) && categoryMatch(a.Category, moduleCategory)));
+            ? assetBelongsUnderNode(a, kindNode, moduleCategory)
+            : (descendantKindNames.includes(a.Type) && assetInLoginModule(a, moduleCategory)));
         const total = kindAssets.length;
         
         const stats = {

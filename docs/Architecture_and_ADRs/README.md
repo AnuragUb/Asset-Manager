@@ -36,6 +36,7 @@ Single folder for AssetEngine / CineEAM **architecture documents** and **Archite
 | [SERIAL_IDENTITY_ADR.md](./01_adrs/SERIAL_IDENTITY_ADR.md) | First-class manufacturer serial rows (`serial_identity`) |
 | [PHYSICAL_TALLY_AUTHORITY_ADR.md](./01_adrs/PHYSICAL_TALLY_AUTHORITY_ADR.md) | On-hand tally = DC dispatch + Retire (+ Vendor Return); any-origin DC; superuser overrides |
 | [ASSET_HIERARCHY_LEVELS_ADR.md](./01_adrs/ASSET_HIERARCHY_LEVELS_ADR.md) | Folder → Category → Make; Makes only under categories; ™ vs box vs folder |
+| [PROJECT_MAP_DATABASE_BOUNDARY_ADR.md](./01_adrs/PROJECT_MAP_DATABASE_BOUNDARY_ADR.md) | Project Map dedicated PostgreSQL database; logical asset refs |
 | [SET_COMMERCIAL_DEFINITION_ADR.md](./01_adrs/SET_COMMERCIAL_DEFINITION_ADR.md) | Set = product-level definition; Zoho gets name + description; physical allocation per PB / RN line only; kit = one DC line |
 
 ---

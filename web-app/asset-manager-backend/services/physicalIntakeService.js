@@ -17,6 +17,7 @@ const productService = require('./productService');
 const commercialProvenanceService = require('./commercialProvenanceService');
 const hsnHistoryService = require('./hsnHistoryService');
 const encryptionService = require('./encryptionService');
+const { classifyFolderPath } = require('../lib/folderPathClassify');
 
 const HOLDING_TYPES = Object.freeze(['ASSET', 'INVENTORY']);
 const INTAKE_TYPES = Object.freeze([
@@ -446,7 +447,7 @@ async function resolveAssetHierarchy(trx, args) {
     parentFolder = trimText(folder?.name || folder?.Name) || folderId;
   }
   const type = trimText(args.type) || kindId;
-  const category = trimText(args.category || args.module) || 'IT';
+  const category = trimText(args.category);
   return { folderId, kindId, parentFolder, type, category };
 }
 
@@ -777,9 +778,23 @@ async function createInventoryRow(trx, { product, qty, unit, location, host, act
 
 async function createAssetRow(trx, { product, qty, unit, location, host, actor, intakeId, hierarchy, itemName, purchaseDate, folderPath, price, itemDescription, hsnCode, status, serialNo }) {
   const named = product || {};
-  const type = hierarchy?.type || named.make || 'GEN';
-  const category = hierarchy?.category || 'IT';
-  const parentFolder = hierarchy?.parentFolder || '';
+  let type = hierarchy?.type || named.make || 'GEN';
+  let category = hierarchy?.category || '';
+  let parentFolder = hierarchy?.parentFolder || '';
+  let make = named.make || '';
+  let subCategory = '';
+  if (folderPath) {
+    const [folders, kinds] = await Promise.all([
+      trx('asset_folders').select('id', 'name', 'parentid', 'module'),
+      trx('asset_kinds').select('id', 'name', 'parentname', 'kind_role', 'module')
+    ]);
+    const classified = classifyFolderPath(folderPath, folders, kinds);
+    if (classified.parent_folder) parentFolder = classified.parent_folder;
+    if (classified.type) type = classified.type;
+    if (classified.category) category = classified.category;
+    if (classified.sub_category) subCategory = classified.sub_category;
+    if (classified.make) make = classified.make;
+  }
   const holdingId = await uniqueHoldingId(trx, 'assets', location, type);
   const now = new Date().toISOString();
   const qr = await buildQrDataUrl(host, 'asset', holdingId);
@@ -788,7 +803,7 @@ async function createAssetRow(trx, { product, qty, unit, location, host, actor, 
     itemname: trimText(itemName) || named.name || '',
     itemdescription: trimText(itemDescription),
     status: status || 'In Store',
-    make: named.make || '',
+    make,
     model: named.model || '',
     purchasedate: purchaseDate || null,
     srno: '',
@@ -826,6 +841,9 @@ async function createAssetRow(trx, { product, qty, unit, location, host, actor, 
   }
   if (await trx.schema.hasColumn('assets', 'folder_path')) {
     row.folder_path = folderPath || null;
+  }
+  if (subCategory && await trx.schema.hasColumn('assets', 'sub_category')) {
+    row.sub_category = subCategory;
   }
   if (price != null && await trx.schema.hasColumn('assets', 'asset_value')) {
     row.asset_value = price;

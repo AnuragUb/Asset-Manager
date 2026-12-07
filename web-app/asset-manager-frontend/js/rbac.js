@@ -3,7 +3,7 @@
  * Handles Role-Based Access Control management for Superusers
  */
 
-import { showView, PAGE_ACCESS_PERMISSIONS, permissionEquivalents, PERMISSION_ALIASES } from './utils.js?v=7.43';
+import { showView, PAGE_ACCESS_PERMISSIONS, permissionEquivalents, PERMISSION_ALIASES } from './utils.js?v=7.44';
 
 let allPermissions = [];
 let allRoles = [];

@@ -1,39 +1,39 @@
-console.log('MAIN.JS: Entry point (v7.61)');
-import { showView, hasPermission, canOpenAppView } from './utils.js?v=7.43';
-import { renderDashboard, setupDashboard, setupDashboardFormHandlers, renderSidebarTree, editAsset } from './dashboard.js?v=7.176';
+console.log('MAIN.JS: Entry point (v7.311)');
+import { showView, hasPermission, canOpenAppView } from './utils.js?v=7.47';
+import { renderDashboard, setupDashboard, setupDashboardFormHandlers, renderSidebarTree, editAsset } from './dashboard.js?v=7.185';
+import { assetMatchesModule, overlayAssetList } from './folderPathClassify.js?v=1.1';
 import './dcDocumentView.js?v=2.3';
-// import { initScannerView } from './networkScanner.js?v=5.50';
-import { renderItAssets } from './itAssets.js?v=6.60';
 import { setupAuth, checkSession } from './auth.js?v=7.31';
 import { HierarchyManager } from './hierarchy.js?v=6.69';
 import { initEmployeeView, loadEmployees } from './employees.js?v=6.60';
-// import { setupOcr } from './ocr.js?v=5.50';
-import { initWarrantyView } from './warranty.js?v=6.60';
-import { initProjectsView } from './projects.js?v=7.27';
-import { initInventoryView } from './inventory.js?v=7.126';
-import { initKitSetsView } from './kitSets.js?v=7.56';
-import { initReceiptsView } from './receipts.js?v=7.134';
-import { initPurchaseOrdersView } from './purchase-orders.js?v=7.132';
-import { initPurchaseBooksView } from './purchase-books.js?v=7.129';
-import { initProductsView } from './products.js?v=7.132';
-import { initOperationsView } from './operations.js?v=7.80';
-import { initReservationsView } from './reservations.js?v=7.31';
-import { initHistoryView } from './lifecycle-history.js?v=7.116';
-import { initPhysicalIntakesView } from './physical-intakes.js?v=7.124';
-import { initTallyView } from './tally.js?v=2.5';
-import { initRecoveryCenterView, refreshRecoveryCenterBadge } from './recovery-center.js?v=7.07';
-import { initSettingsView } from './settings.js?v=6.61';
 import { initCompanyTemplates } from './companyTemplates.js?v=6.61';
-// import { initAssetsReportView } from './assetsReport.js?v=6.60';  // file does not exist; dead import caused ES6 module graph abort
 import { initLoginAnimations, initLoginModuleSelector, initSignupModal } from './loginAnimations.js?v=7.36';
 import { initFormAutosave } from './formAutosave.js?v=6.60';
 import { initContextMenu } from './contextMenu.js?v=7.48';
-import { initServicePortal } from './servicePortal.js?v=6.60';
 import { initDCProjectFetcher, initDCAliasLogic, initDCPoFetcher } from './dcProjectFetcher.js?v=7.116';
 import { bindSerialIdentityPanel } from './serialIdentityUi.js?v=7.112';
 import './lifecycle.js?v=7.33';
 import './quantity-usage-modal.js?v=7.112';
 import './hsn-history-modal.js?v=1.0';
+
+const lazyViewCache = new Map();
+async function loadViewExport(specifier, exportName) {
+    let pending = lazyViewCache.get(specifier);
+    if (!pending) {
+        pending = import(specifier);
+        lazyViewCache.set(specifier, pending);
+    }
+    const mod = await pending;
+    return exportName ? mod[exportName] : mod;
+}
+
+function pingRecoveryBadge() {
+    loadViewExport('./recovery-center.js?v=7.07', 'refreshRecoveryCenterBadge')
+        .then((fn) => {
+            if (typeof fn === 'function') return fn();
+        })
+        .catch(() => {});
+}
 
 // Mark the ES module graph as successfully evaluated. The index.html watchdog
 // only means "main.js (or a dependency) failed to import" — not that every
@@ -47,9 +47,10 @@ try { bindSerialIdentityPanel(); } catch (e) { console.warn('[serials] bind fail
 window.showView = showView;
 
 // Global diagnostic for Warranty
-window.checkWarranty = () => {
+window.checkWarranty = async () => {
     const nav = document.getElementById('nav-warranty');
     const view = document.getElementById('warranty-view');
+    const initWarrantyView = await loadViewExport('./warranty.js?v=6.61', 'initWarrantyView');
     const initFn = typeof initWarrantyView === 'function' || typeof window.initWarrantyView === 'function';
     
     console.log('--- Warranty Diagnostic ---');
@@ -210,17 +211,26 @@ async function loadAssets() {
             
             console.log('Raw assets from backend:', assetsData.length);
             // Map backend fields to frontend expected fields
-            const processedAssets = assetsData.map(a => ({
+            const processedAssets = overlayAssetList(assetsData.map(a => ({
                 ...a,
                 Name: a.Type || a.ItemName,
                 Status: a.Status || 'In Store'
-            }));
+            })), window.allFolders || [], window.allAssetKinds || []);
             assets = processedAssets;
             window.assets = processedAssets;
             window.allAssets = processedAssets; // Store globally for other views
+            window.__assetsLoadComplete = true;
             console.log('Processed assets:', assets.length);
         } else {
             console.error('Failed to load assets, status:', response.status);
+        }
+        try {
+            const tempRes = await fetch('/api/temporary-assets');
+            if (tempRes.ok) {
+                window.allTempAssets = await tempRes.json();
+            }
+        } catch (tempErr) {
+            console.error('Failed to load global temp assets:', tempErr);
         }
     } catch (err) {
         console.error('Failed to load assets:', err);
@@ -456,7 +466,12 @@ let filteredAssets = () => {
     });
     
     if (selectedCategory) {
-        result = result.filter(a => a.Category === selectedCategory);
+        result = result.filter(a => assetMatchesModule(
+            a,
+            selectedCategory,
+            window.allFolders || [],
+            window.allAssetKinds || []
+        ));
     }
     
     // Apply Status Filter (Raul Drunk Style)
@@ -541,27 +556,8 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }
         
-        await loadAssets();
-        
-        // Load temporary assets globally for search
-        try {
-            const tempRes = await fetch('/api/temporary-assets');
-            if (tempRes.ok) {
-                window.allTempAssets = await tempRes.json();
-                console.log('Loaded global temp assets:', window.allTempAssets.length);
-            }
-        } catch (err) {
-            console.error('Failed to load global temp assets:', err);
-        }
-        
-        // Load employees globally so dropdowns are populated even if Employees tab isn't visited
-        if (typeof loadEmployees === 'function') {
-            await loadEmployees();
-        }
-        
-        // setupNavigation() is already called, but we can call it again safely if we add checks
         setupNavigation();
-        
+
         const dashboardView = document.getElementById('dashboardView');
         if (dashboardView) {
             // --- REDIRECT TO SERVICE PORTAL IF MODULE IS SERVICE ---
@@ -573,8 +569,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 document.querySelectorAll('.nav-link').forEach(n => n.classList.remove('active'));
                 const navArri = document.getElementById('nav-arri');
                 if (navArri) navArri.classList.add('active');
-                
-                // We still want to load assets in the background, but the view is arri-view
+                const initServicePortal = await loadViewExport('./servicePortal.js?v=6.61', 'initServicePortal');
+                if (typeof initServicePortal === 'function') initServicePortal();
+                loadAssets().catch((err) => console.error('Background loadAssets failed:', err));
                 return; 
             }
             // ------------------------------------------------------
@@ -598,19 +595,27 @@ document.addEventListener('DOMContentLoaded', () => {
                     ops.style.display = 'flex';
                     ops.style.flexDirection = 'column';
                 }
-                console.log('Rendering sidebar tree. Kinds:', (window.allAssetKinds || []).length);
-                await renderSidebarTree();
                 setupDashboard();
                 setupDashboardFormHandlers();
+                await loadAssets();
+                console.log('Rendering sidebar tree. Kinds:', (window.allAssetKinds || []).length);
+                await renderSidebarTree();
+                const initOperationsView = await loadViewExport('./operations.js?v=7.81', 'initOperationsView');
                 if (typeof initOperationsView === 'function') initOperationsView();
                 renderDashboard(assets, filteredAssets);
             } else {
                 console.log('[RBAC] Landing on allowed view:', landing);
                 openLandingView(landing);
+                await loadAssets();
+                if (landing === 'arri-view') {
+                    const initServicePortal = await loadViewExport('./servicePortal.js?v=6.61', 'initServicePortal');
+                    if (typeof initServicePortal === 'function') initServicePortal();
+                }
                 if (landing === 'home-view' || landing === 'inventory-view') {
                     await renderSidebarTree();
                     setupDashboard();
                     setupDashboardFormHandlers();
+                    renderDashboard(assets, filteredAssets);
                 }
             }
             // ----------------------------------------
@@ -681,6 +686,7 @@ const APP_VIEWS = {
     'inventory-view': { id: 'inventory-view', navId: 'nav-inventory', sidebar: true },
     'physical-intakes-view': { id: 'physical-intakes-view', navId: 'nav-physical-intakes', sidebar: false },
     'sets-view': { id: 'sets-view', navId: 'nav-sets', sidebar: false },
+    'project-map-view': { id: 'project-map-view', navId: 'nav-project-map', sidebar: false },
     'receipts-view': { id: 'receipts-view', navId: 'nav-receipts', sidebar: false },
     'purchase-orders-view': { id: 'purchase-orders-view', navId: 'nav-purchase-orders', sidebar: false },
     'purchase-books-view': { id: 'purchase-books-view', navId: 'nav-purchase-books', sidebar: false },
@@ -704,7 +710,7 @@ function hideAllDashboardSubviews() {
     const ids = [
         'rbac-no-access-view',
         'operations-view', 'home-view', 'sheet-view', 'employee-view', 'inventory-view',
-        'sets-view', 'receipts-view', 'purchase-orders-view', 'purchase-books-view',
+        'sets-view', 'project-map-view', 'receipts-view', 'purchase-orders-view', 'purchase-books-view',
         'products-view', 'reservations-view', 'history-view', 'tally-view', 'physical-intakes-view',
         'dc-view', 'releases-view', 'scanner-view', 'projects-view', 'ocr-view',
         'warranty-view', 'settings-view', 'recovery-center-view', 'admin-view', 'arri-view'
@@ -945,6 +951,10 @@ function switchDashboardSubView(subViewName) {
         }
     }
 
+    if (subViewName !== 'project-map-view' && typeof window.destroyProjectMapView === 'function') {
+        window.destroyProjectMapView();
+    }
+
     ALL_VIEW_IDS.forEach(sv => {
         const subEl = document.getElementById(sv);
         if (subEl) {
@@ -966,11 +976,7 @@ function switchDashboardSubView(subViewName) {
     syncTopNavActive(subViewName);
 
     if (window.syncSidebarBubbles) window.syncSidebarBubbles();
-    if (typeof refreshRecoveryCenterBadge === 'function') {
-        refreshRecoveryCenterBadge().catch(() => {});
-    } else if (window.refreshRecoveryCenterBadge) {
-        window.refreshRecoveryCenterBadge().catch(() => {});
-    }
+    pingRecoveryBadge();
 
     // pushState does not fire hashchange — keep global search scoped to the active module
     if (typeof window.syncGlobalSearchPlaceholder === 'function') {
@@ -1020,9 +1026,6 @@ window.addEventListener('keydown', (e) => {
 
 // Initialize Context Menu
 try { initContextMenu(); } catch (err) { console.error('initContextMenu failed:', err); }
-
-    // Initialize Service Portal
-try { initServicePortal(); } catch (err) { console.error('initServicePortal failed:', err); }
 
 console.log('MAIN.JS: Feature inits finished.');
 window.switchDashboardSubView = switchDashboardSubView;
@@ -1089,9 +1092,7 @@ window.addEventListener('popstate', (event) => {
         syncTopNavActive(subViewName);
 
         if (window.syncSidebarBubbles) window.syncSidebarBubbles();
-        if (typeof refreshRecoveryCenterBadge === 'function') {
-            refreshRecoveryCenterBadge().catch(() => {});
-        }
+        pingRecoveryBadge();
 
     } else {
         // Fallback if no state (e.g. initial load or empty hash)
@@ -1110,7 +1111,10 @@ function setupNavigation() {
         'nav-operations': {
             view: 'dashboardView',
             subView: 'operations-view',
-            init: () => typeof initOperationsView === 'function' && initOperationsView()
+            init: async () => {
+                const initOperationsView = await loadViewExport('./operations.js?v=7.81', 'initOperationsView');
+                if (typeof initOperationsView === 'function') initOperationsView();
+            }
         },
         'nav-dashboard': { 
             view: 'dashboardView', 
@@ -1141,8 +1145,9 @@ function setupNavigation() {
         'nav-arri': {
             view: 'dashboardView',
             subView: 'arri-view',
-            init: () => {
+            init: async () => {
                 console.log('nav-arri init');
+                const initServicePortal = await loadViewExport('./servicePortal.js?v=6.61', 'initServicePortal');
                 if (typeof initServicePortal === 'function') initServicePortal();
             }
         },
@@ -1164,52 +1169,90 @@ function setupNavigation() {
         'nav-inventory': {
             view: 'dashboardView',
             subView: 'inventory-view',
-            init: () => typeof initInventoryView === 'function' && initInventoryView()
+            init: async () => {
+                const initInventoryView = await loadViewExport('./inventory.js?v=7.130', 'initInventoryView');
+                if (typeof initInventoryView === 'function') initInventoryView();
+            }
         },
         'nav-sets': {
             view: 'dashboardView',
             subView: 'sets-view',
-            init: () => typeof initKitSetsView === 'function' && initKitSetsView()
+            init: async () => {
+                const initKitSetsView = await loadViewExport('./kitSets.js?v=7.56', 'initKitSetsView');
+                if (typeof initKitSetsView === 'function') initKitSetsView();
+            }
+        },
+        'nav-project-map': {
+            view: 'dashboardView',
+            subView: 'project-map-view',
+            init: async () => {
+                const initProjectMapView = await loadViewExport('./projectMap.js?v=3.10', 'initProjectMapView');
+                if (typeof initProjectMapView === 'function') await initProjectMapView();
+            }
         },
         'nav-receipts': {
             view: 'dashboardView',
             subView: 'receipts-view',
-            init: () => typeof initReceiptsView === 'function' && initReceiptsView()
+            init: async () => {
+                const initReceiptsView = await loadViewExport('./receipts.js?v=7.134', 'initReceiptsView');
+                if (typeof initReceiptsView === 'function') initReceiptsView();
+            }
         },
         'nav-purchase-orders': {
             view: 'dashboardView',
             subView: 'purchase-orders-view',
-            init: () => typeof initPurchaseOrdersView === 'function' && initPurchaseOrdersView()
+            init: async () => {
+                const initPurchaseOrdersView = await loadViewExport('./purchase-orders.js?v=7.132', 'initPurchaseOrdersView');
+                if (typeof initPurchaseOrdersView === 'function') initPurchaseOrdersView();
+            }
         },
         'nav-purchase-books': {
             view: 'dashboardView',
             subView: 'purchase-books-view',
-            init: () => typeof initPurchaseBooksView === 'function' && initPurchaseBooksView()
+            init: async () => {
+                const initPurchaseBooksView = await loadViewExport('./purchase-books.js?v=7.129', 'initPurchaseBooksView');
+                if (typeof initPurchaseBooksView === 'function') initPurchaseBooksView();
+            }
         },
         'nav-products': {
             view: 'dashboardView',
             subView: 'products-view',
-            init: () => typeof initProductsView === 'function' && initProductsView()
+            init: async () => {
+                const initProductsView = await loadViewExport('./products.js?v=7.132', 'initProductsView');
+                if (typeof initProductsView === 'function') initProductsView();
+            }
         },
         'nav-reservations': {
             view: 'dashboardView',
             subView: 'reservations-view',
-            init: () => typeof initReservationsView === 'function' && initReservationsView()
+            init: async () => {
+                const initReservationsView = await loadViewExport('./reservations.js?v=7.31', 'initReservationsView');
+                if (typeof initReservationsView === 'function') initReservationsView();
+            }
         },
         'nav-history': {
             view: 'dashboardView',
             subView: 'history-view',
-            init: () => typeof initHistoryView === 'function' && initHistoryView()
+            init: async () => {
+                const initHistoryView = await loadViewExport('./lifecycle-history.js?v=7.116', 'initHistoryView');
+                if (typeof initHistoryView === 'function') initHistoryView();
+            }
         },
         'nav-tally': {
             view: 'dashboardView',
             subView: 'tally-view',
-            init: () => typeof initTallyView === 'function' && initTallyView()
+            init: async () => {
+                const initTallyView = await loadViewExport('./tally.js?v=2.5', 'initTallyView');
+                if (typeof initTallyView === 'function') initTallyView();
+            }
         },
         'nav-physical-intakes': {
             view: 'dashboardView',
             subView: 'physical-intakes-view',
-            init: () => typeof initPhysicalIntakesView === 'function' && initPhysicalIntakesView()
+            init: async () => {
+                const initPhysicalIntakesView = await loadViewExport('./physical-intakes.js?v=7.124', 'initPhysicalIntakesView');
+                if (typeof initPhysicalIntakesView === 'function') initPhysicalIntakesView();
+            }
         },
         'nav-dc': { 
             view: 'dashboardView', 
@@ -1221,8 +1264,9 @@ function setupNavigation() {
         'nav-projects': { 
             view: 'dashboardView', 
             subView: 'projects-view', 
-            init: () => {
+            init: async () => {
                 console.log('nav-projects init');
+                const initProjectsView = await loadViewExport('./projects.js?v=7.27', 'initProjectsView');
                 if (typeof initProjectsView === 'function') initProjectsView();
                 if (typeof renderSidebarTree === 'function') {
                     renderSidebarTree();
@@ -1249,20 +1293,17 @@ function setupNavigation() {
         'nav-warranty': { 
             view: 'dashboardView', 
             subView: 'warranty-view', 
-            init: () => {
+            init: async () => {
                 console.log('nav-warranty init called');
-                // Ensure assets are loaded before initializing warranty view
+                const initWarrantyView = await loadViewExport('./warranty.js?v=6.61', 'initWarrantyView');
                 if (!window.allAssets || window.allAssets.length === 0) {
                     console.log('nav-warranty: No assets found, reloading...');
-                    loadAssets().then(() => {
-                        if (typeof initWarrantyView === 'function') initWarrantyView();
-                    });
-                } else {
-                    if (typeof initWarrantyView === 'function') {
-                        initWarrantyView();
-                    } else if (window.initWarrantyView) {
-                        window.initWarrantyView();
-                    }
+                    await loadAssets();
+                }
+                if (typeof initWarrantyView === 'function') {
+                    initWarrantyView();
+                } else if (window.initWarrantyView) {
+                    window.initWarrantyView();
                 }
             } 
         },
@@ -1491,8 +1532,9 @@ function setupNavigation() {
         'nav-settings': {
             view: 'dashboardView',
             subView: 'settings-view',
-            init: () => {
+            init: async () => {
                 console.log('nav-settings init called');
+                const initSettingsView = await loadViewExport('./settings.js?v=6.61', 'initSettingsView');
                 if (typeof initSettingsView === 'function') {
                     initSettingsView();
                 }
@@ -1501,7 +1543,8 @@ function setupNavigation() {
         'nav-recovery-center': {
             view: 'dashboardView',
             subView: 'recovery-center-view',
-            init: () => {
+            init: async () => {
+                const initRecoveryCenterView = await loadViewExport('./recovery-center.js?v=7.07', 'initRecoveryCenterView');
                 if (typeof initRecoveryCenterView === 'function') {
                     initRecoveryCenterView();
                 } else if (window.initRecoveryCenterView) {
@@ -1720,9 +1763,7 @@ function setupNavigation() {
             }
             
             if (window.syncSidebarBubbles) window.syncSidebarBubbles();
-            if (typeof refreshRecoveryCenterBadge === 'function') {
-                refreshRecoveryCenterBadge().catch(() => {});
-            }
+            pingRecoveryBadge();
             updateCompactLayout();
             syncSidebarToggleAria();
         };
@@ -1826,6 +1867,7 @@ function setupNavigation() {
         'nav-employees': checkTabPermission('user.manage') && (userCategory !== 'SERVICE' && userCategory !== 'In-House'),
         'nav-inventory': checkTabPermission('inventory.view') && (userCategory !== 'SERVICE' && userCategory !== 'In-House'),
         'nav-sets': checkTabPermission('set.view') && (userCategory !== 'SERVICE' && userCategory !== 'In-House'),
+        'nav-project-map': checkTabPermission('project_map.view') && (userCategory !== 'SERVICE' && userCategory !== 'In-House'),
         'nav-receipts': checkTabPermission('receipt_note.view') && (userCategory !== 'SERVICE' && userCategory !== 'In-House'),
         'nav-purchase-orders': checkTabPermission('purchase_order.view') && (userCategory !== 'SERVICE' && userCategory !== 'In-House'),
         'nav-purchase-books': (checkTabPermission('purchase_book.view') || checkTabPermission('purchase_order.view')) && (userCategory !== 'SERVICE' && userCategory !== 'In-House'),
@@ -1888,7 +1930,7 @@ function setupNavigation() {
             // Explicitly set pointer cursor
             el.style.cursor = 'pointer';
 
-            el.addEventListener('click', (e) => {
+            el.addEventListener('click', async (e) => {
                 // Check if this is a system menu link
                 const wrapper = el.closest('.menu-item-wrapper');
                 if (wrapper) {
@@ -1947,7 +1989,7 @@ function setupNavigation() {
                     if (config.init) {
                         console.log(`Running init for ${id}...`);
                         try {
-                            config.init();
+                            await config.init();
                         } catch (initErr) {
                             console.error(`Init failed for ${id}:`, initErr);
                         }

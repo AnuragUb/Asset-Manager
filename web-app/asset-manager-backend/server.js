@@ -17,6 +17,7 @@ const { PDFDocument, rgb, StandardFonts } = require('pdf-lib');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 const cache = require('./services/cacheService');
+const folderPathClassify = require('./lib/folderPathClassify');
 const { permissionEquivalents, USER_TEAM_KEYS } = require('./services/permissionCatalog');
 const inventoryEventSystem = require('../shared/inventoryEventSystem');
 const lifecycleModel = require('../shared/lifecycleModel');
@@ -752,6 +753,14 @@ async function executeQuery(tableName, callback) {
 async function invalidateAssetKindsCache() {
   console.log('[CACHE] Invalidating asset kinds cache');
   await cache.delPattern('asset:kinds:*');
+}
+
+async function loadHierarchyCatalog() {
+  const [folders, kinds] = await Promise.all([
+    db('asset_folders').select('id', 'name', 'parentid', 'module'),
+    db('asset_kinds').select('id', 'name', 'parentname', 'kind_role', 'module')
+  ]);
+  return { folders, kinds };
 }
 
 function whereKindNotDeleted(qb) {
@@ -2294,6 +2303,20 @@ function requireAnyPermission() {
   };
 }
 
+try {
+  require('./project-map/routes')({ app, authenticateJWT, requirePermission });
+  require('./project-map/db').ready()
+    .then(() => {
+      require('./project-map/jobRunner').start();
+      console.log('[ProjectMap] module ready');
+    })
+    .catch((err) => {
+      console.warn('[ProjectMap] database not ready:', err.message);
+    });
+} catch (err) {
+  console.warn('[ProjectMap] routes not mounted:', err.message);
+}
+
 // --- Initialize Permissions Cache ---
 loadRolePermissionsIntoCache().then(() => {
   console.log('[AUTH] Permissions cache initialized from PostgreSQL');
@@ -3137,9 +3160,9 @@ app.post('/api/settings/email/run-check', authenticateJWT, requirePermission('se
 // Environment-based static file serving
 const currentPort = process.env.PORT || 8080;
 
-// FAVICON FIX: Explicitly serve logo.png for /favicon.ico requests
+// Small ICO from favicon_io — not the 1.3MB app logo
 app.get('/favicon.ico', (req, res) => {
-    res.sendFile(path.join(__dirname, '../asset-manager-frontend/static/logo.png'));
+    res.sendFile(path.join(__dirname, '../asset-manager-frontend/static/favicon_io/favicon.ico'));
 });
 
 const distPath = path.join(__dirname, '../asset-manager-frontend/dist');
@@ -5403,10 +5426,14 @@ app.get('/api/assets', authenticateJWT, requirePermission('asset.view'), async (
             ItemName: a.itemname,
             ItemDescription: a.itemdescription || a.ItemDescription || '',
             Category: a.category,
+            SubCategory: a.sub_category,
+            sub_category: a.sub_category,
             Status: a.status || 'In Store',
             Make: a.make,
             Model: a.model,
             Type: a.type,
+            ParentFolder: a.parent_folder,
+            FolderPath: a.folder_path,
             ParentId: a.parentid,
             LastUpdated: a.lastupdated,
             SrNo: a.srno,
@@ -10917,6 +10944,17 @@ app.post('/api/assets/bulk', authenticateJWT, requirePermission('asset.create'),
                 parent_folder: asset.resolvedFolder || ''
             };
 
+            const bulkPath = String(asset.folder_path || asset.folderPath || '').trim();
+            if (bulkPath) {
+              record.folder_path = bulkPath;
+              folderPathClassify.applyClassificationToRecord(
+                record,
+                folderPathClassify.classifyFolderPath(bulkPath, allFolders, allKinds)
+              );
+            } else if (folderPathClassify.isLoginModuleName(record.category)) {
+              record.category = '';
+            }
+
             // Insert Main
             await trx('assets').insert(record);
 
@@ -11678,7 +11716,9 @@ app.post('/api/projects/:id/assign-asset', authenticateJWT, requirePermission('p
                             model: comp.Model || comp.model || '',
                             srno: comp.SrNo || comp.srno || '',
                             status: 'Project',
-                            category: comp.Category || comp.category || 'IT',
+                            category: folderPathClassify.isLoginModuleName(comp.Category || comp.category)
+                                ? ''
+                                : (comp.Category || comp.category || ''),
                             type: type,
                             is_set: 0,
                             parentid: comp.ParentId || comp.parentid,
@@ -12121,7 +12161,7 @@ app.put('/api/assets/:id', authenticateJWT, requirePermission('asset.edit'), asy
         try {
           asset.folder_path = await resolveLiveAssetFolderPath(
             incomingFolderPath,
-            asset.Category || asset.category || existing.category
+            req.user?.category
           );
         } catch (pathErr) {
           const status = pathErr.statusCode || 400;
@@ -12311,6 +12351,7 @@ app.put('/api/assets/:id', authenticateJWT, requirePermission('asset.edit'), asy
         SrNo: encryptionService.encryptDeterministic(asset.SrNo !== undefined ? asset.SrNo : (existing.srno || '')),
         Type: asset.Type || existing.type || '',
         Category: asset.Category || existing.category || '',
+        sub_category: asset.sub_category || asset.SubCategory || existing.sub_category || '',
         parent_folder: asset.itemFolder || existing.parent_folder || '',
         folder_path: asset.folder_path || asset.folderPath || existing.folder_path || '',
         Icon: asset.Icon || existing.icon || '',
@@ -12380,6 +12421,22 @@ app.put('/api/assets/:id', authenticateJWT, requirePermission('asset.edit'), asy
         updateObj.is_retired = 1;
     } else if (newStatus === 'in store' || newStatus === 'project' || newStatus === 'under inspection') {
         updateObj.is_retired = 0;
+    }
+
+    if (updateObj.folder_path) {
+      const { folders, kinds } = await loadHierarchyCatalog();
+      const index = folderPathClassify.buildClassifyIndex(folders, kinds);
+      folderPathClassify.applyClassificationToRecord(
+        updateObj,
+        folderPathClassify.classifyFolderPath(updateObj.folder_path, folders, kinds, index)
+      );
+    }
+    delete updateObj.ParentFolder;
+    delete updateObj.PathModule;
+    delete updateObj.path_module;
+    delete updateObj.SubCategory;
+    if (!(await db.schema.hasColumn('assets', 'sub_category'))) {
+      delete updateObj.sub_category;
     }
 
     await db('assets')
